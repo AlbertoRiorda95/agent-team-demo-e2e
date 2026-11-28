@@ -18,6 +18,11 @@ info:
       counts while its latest heartbeat was received less than 15 s ago.
     - Replicas come from the cluster adapter (`CONTROL_WEB_ADAPTER`:
       `fake` keeps them in memory, `kubernetes` runs `kubectl`).
+    - Configs: the server subscribes to `config.*.applied` (core NATS) and
+      keeps, per service and instance, the latest `ConfigApplied`; it also
+      reads the latest message of `config.<service>.set` and
+      `config.<service>.applied` from the `CONFIG` stream on every config
+      request, so a restarted server still knows them.
 servers:
   - url: http://localhost:5174
 paths:
@@ -112,7 +117,9 @@ paths:
     get:
       operationId: getConfig
       summary: The config in force, the latest one sent and the defaults
-      description: Values never contain credentials (store has `table_prefix` only).
+      description: |
+        Values never contain credentials (store has `table_prefix` only).
+        503 when NATS is disconnected or the `CONFIG` stream cannot be read.
       responses:
         '200':
           description: The config of the service.
@@ -133,6 +140,15 @@ paths:
         `config.<service>.set`), publishes the `ConfigSet` (store
         credentials sealed with `STORE_CONFIG_KEY`) and waits up to 5 s for
         a `ConfigApplied` of that version.
+        - The next version is one above the highest version seen: the latest
+          `ConfigSet` on `CONFIG` and every `ConfigApplied` known (a service
+          whose local file is ahead of the stream never sees it as stale).
+        - The answer is a `ConfigApplied` of that version (`ok` decides 200 or
+          409), or one with `ok = false` and a lower version received after
+          the set: propagator and store answer a refusal with the version
+          still in force. Any other `ConfigApplied` (for example a restart
+          announcing the old config) is not an answer.
+        - Nothing is sent when the answer is 404, 422 or 503.
       requestBody:
         required: true
         content:
@@ -146,6 +162,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ConfigSaved'
+        '400':
+          description: The body is not JSON (Fastify's parser).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '403':
           $ref: '#/components/responses/CrossSite'
         '404':
@@ -160,13 +182,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '422':
-          description: One or more values are invalid; every bad field is listed.
+          description: |
+            One or more values are invalid; every bad field is listed (also an
+            unknown field, `/values/<name>`, and a body without `values`).
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ValidationProblem'
         '503':
-          $ref: '#/components/responses/BusDown'
+          description: |
+            The server is not connected to NATS or cannot use the `CONFIG`
+            stream; or a store config with `db_user`/`db_password` while the
+            server has no `STORE_CONFIG_KEY` (`detail` names it). Nothing was
+            sent.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '504':
           description: No `ConfigApplied` of that version within 5 s; the `ConfigSet` stays the latest on `CONFIG` (`latest_set`).
           content:
@@ -461,7 +493,12 @@ components:
         service:
           $ref: '#/components/schemas/ConfigurableService'
         in_force:
-          description: The latest `ConfigApplied` with `ok`; null when the service never sent one (the card shows the defaults, version 0).
+          description: |
+            The config in force: of the `ConfigApplied` known (one per
+            instance), the one with the highest version, the latest on a tie.
+            A refusal (`ok = false`) counts too, since it carries the config
+            still in force (proto/README.md > Config payloads). Null when the
+            service never sent one (the card shows the defaults, version 0).
           oneOf:
             - type: object
               required: [config_version, applied_at, values]
@@ -509,7 +546,16 @@ components:
                 type: string
                 format: date-time
         defaults:
-          $ref: '#/components/schemas/ConfigValues'
+          description: |
+            The version-0 defaults of the service's spec: propagator 60 s /
+            0.01 s, store prefix empty, ros2-publisher `domain_id` null, no
+            static peers, `/trajectory`. The ros2-publisher may take
+            `domain_id` and `static_peers` from its own environment
+            (`ROS_DOMAIN_ID`, `ROS_STATIC_PEERS`), which the server does not
+            know: from M5 its `ConfigApplied` of version 0 shows them in
+            `in_force`.
+          allOf:
+            - $ref: '#/components/schemas/ConfigValues'
     ConfigSaved:
       type: object
       required: [config_version, applied]
