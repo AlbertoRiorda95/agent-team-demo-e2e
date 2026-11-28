@@ -25,6 +25,20 @@ message StoreConfig {
   bytes db_credentials_sealed = 2;
 }
 
+// The runtime config of the ros2-publisher. The rules and the version-0
+// defaults: proto/README.md > Ros2-publisher config. More topics are added
+// later as new fields.
+message Ros2PublisherConfig {
+  // The ROS2 domain id, 0-232; unset: no ROS2 network (the publisher stays
+  // degraded).
+  optional uint32 domain_id = 1;
+  // 0-8 hostnames or IPv4 addresses, given to the node as ROS_STATIC_PEERS.
+  repeated string static_peers = 2;
+  // The absolute ROS2 name of the trajectory topic: ^(/[a-z][a-z0-9_]*)+$, at
+  // most 128 characters, no "__".
+  string trajectory_topic = 3;
+}
+
 // A new config for a service, published by control-web. Subject
 // `config.<service>.set` (stream CONFIG keeps the latest per subject).
 message ConfigSet {
@@ -32,13 +46,14 @@ message ConfigSet {
   string service = 1;
   // The version of this config, increasing; 0 is reserved for the defaults.
   uint64 config_version = 2;
-  // The config of the service. The ros2-publisher payload is added later as
-  // a new field.
+  // The config of the service.
   oneof payload {
     // The propagator config.
     PropagatorConfig propagator = 3;
     // The store config.
     StoreConfig store = 4;
+    // The ros2-publisher config.
+    Ros2PublisherConfig ros2_publisher = 5;
   }
 }
 
@@ -63,5 +78,7 @@ message ConfigApplied {
     PropagatorConfig propagator = 7;
     // The store config (db_credentials_sealed always empty).
     StoreConfig store = 8;
+    // The ros2-publisher config.
+    Ros2PublisherConfig ros2_publisher = 9;
   }
 }
