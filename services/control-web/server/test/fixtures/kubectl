@@ -1,0 +1,15 @@
+#!/bin/sh
+# A fake kubectl for test/kubectl-cluster.test.ts, put first on PATH: records
+# its arguments, one per [..], in $FAKE_KUBECTL_LOG and answers as
+# $FAKE_KUBECTL_MODE says (ok: prints $FAKE_KUBECTL_OUTPUT).
+printf '[%s]' "$@" >> "$FAKE_KUBECTL_LOG"
+echo >> "$FAKE_KUBECTL_LOG"
+case "$FAKE_KUBECTL_MODE" in
+  fail)
+    echo 'Error from server (Forbidden): token abc123 cannot list deployments' >&2
+    exit 1
+    ;;
+  hang) exec sleep 30 ;;
+  garbage) echo 'not json' ;;
+  *) if [ -n "$FAKE_KUBECTL_OUTPUT" ]; then cat "$FAKE_KUBECTL_OUTPUT"; fi ;;
+esac

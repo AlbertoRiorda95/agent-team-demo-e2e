@@ -1,11 +1,23 @@
 openapi: 3.1.0
 info:
   title: control-web server
-  version: 0.0.0
+  version: 0.1.0
   description: |
-    The API between the control-web UI and its Node server. Foundations
-    skeleton: only the liveness probe. The services and config routes come
-    with M4 (`docs/design/project.md`).
+    The API between the control-web UI and its Node server
+    (`docs/design/control-panel.md` > Data and API).
+
+    - `/` serves the built UI (`services/control-web/dist`); in dev, Vite
+      proxies `/api` to the server.
+    - Every error under `/api` is `application/problem+json` (RFC 9457), as
+      in the api service.
+    - No authentication (one user, inside minikube). A POST or PUT under
+      `/api` whose `Origin` header names another host than `Host` (a page on
+      another site) answers 403; requests without `Origin` pass.
+    - Heartbeats: the server subscribes to `status.*` (core NATS) and keeps,
+      per service and instance, the latest `ServiceStatus`. An instance
+      counts while its latest heartbeat was received less than 15 s ago.
+    - Replicas come from the cluster adapter (`CONTROL_WEB_ADAPTER`:
+      `fake` keeps them in memory, `kubernetes` runs `kubectl`).
 servers:
   - url: http://localhost:5174
 paths:
@@ -13,7 +25,7 @@ paths:
     get:
       operationId: getHealthz
       summary: Liveness probe
-      description: The server process is up and answers HTTP. Used by the Kubernetes probes only.
+      description: The server process is up and answers HTTP. Used by the Kubernetes probes only; it does not check NATS or the cluster adapter.
       responses:
         '200':
           description: The server is up.
@@ -22,12 +34,185 @@ paths:
               schema:
                 $ref: '#/components/schemas/Health'
         '404':
-          description: Unknown route or method (every path of this API).
+          description: Unknown route or method outside `/api`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/services:
+    get:
+      operationId: listServices
+      summary: The eight rows of the services table
+      description: |
+        Always the same eight services, in this order: api, propagator,
+        store, ros2-publisher, viz-web, control-web, postgres, nats. Answers
+        200 even when NATS or the cluster adapter is down:
+        - NATS down: `bus` is `disconnected`, every heartbeat state is
+          `unknown` with no instances, the `nats` row is `down`;
+        - adapter failure: every `replicas` is null and `adapter_error` says
+          why (never the raw `kubectl` output).
+      responses:
+        '200':
+          description: The status of every service.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServicesStatus'
+  /api/services/{name}/start:
+    post:
+      operationId: startService
+      summary: Scale the service's deployment to 1
+      description: Idempotent; a service already at 1 desired replica answers 200 and nothing changes.
+      parameters:
+        - $ref: '#/components/parameters/ServiceName'
+      responses:
+        '200':
+          description: The deployment is scaled to 1 (ready may still be 0).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScaleResult'
+        '404':
+          $ref: '#/components/responses/UnknownService'
+        '403':
+          $ref: '#/components/responses/CrossSite'
+        '409':
+          $ref: '#/components/responses/ReadOnlyService'
+        '502':
+          $ref: '#/components/responses/AdapterFailure'
+  /api/services/{name}/stop:
+    post:
+      operationId: stopService
+      summary: Scale the service's deployment to 0
+      description: Idempotent; a service already at 0 desired replicas answers 200 and nothing changes.
+      parameters:
+        - $ref: '#/components/parameters/ServiceName'
+      responses:
+        '200':
+          description: The deployment is scaled to 0 (ready may still be 1).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScaleResult'
+        '404':
+          $ref: '#/components/responses/UnknownService'
+        '403':
+          $ref: '#/components/responses/CrossSite'
+        '409':
+          $ref: '#/components/responses/ReadOnlyService'
+        '502':
+          $ref: '#/components/responses/AdapterFailure'
+  /api/config/{service}:
+    parameters:
+      - name: service
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/ConfigurableService'
+    get:
+      operationId: getConfig
+      summary: The config in force, the latest one sent and the defaults
+      description: Values never contain credentials (store has `table_prefix` only).
+      responses:
+        '200':
+          description: The config of the service.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceConfig'
+        '404':
+          $ref: '#/components/responses/UnknownService'
+        '503':
+          $ref: '#/components/responses/BusDown'
+    put:
+      operationId: putConfig
+      summary: Send a new config and wait up to 5 s for its ConfigApplied
+      description: |
+        The server validates the values, assigns the next version with an
+        optimistic check on the `CONFIG` stream (expected last sequence of
+        `config.<service>.set`), publishes the `ConfigSet` (store
+        credentials sealed with `STORE_CONFIG_KEY`) and waits up to 5 s for
+        a `ConfigApplied` of that version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfigUpdate'
+      responses:
+        '200':
+          description: The service applied the config.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfigSaved'
+        '403':
+          $ref: '#/components/responses/CrossSite'
+        '404':
+          $ref: '#/components/responses/UnknownService'
+        '409':
+          description: |
+            The version changed meanwhile ("Config changed meanwhile,
+            reload"), or the service refused the config (`detail` is the
+            service's error).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: One or more values are invalid; every bad field is listed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblem'
+        '503':
+          $ref: '#/components/responses/BusDown'
+        '504':
+          description: No `ConfigApplied` of that version within 5 s; the `ConfigSet` stays the latest on `CONFIG` (`latest_set`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 components:
+  parameters:
+    ServiceName:
+      name: name
+      in: path
+      required: true
+      description: One of the eight service names; only the controllable ones can be started or stopped.
+      schema:
+        type: string
+  responses:
+    CrossSite:
+      description: Sent by a page of another site (`Origin` does not match `Host`); nothing changed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnknownService:
+      description: Not one of the services of this API.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ReadOnlyService:
+      description: The service is read-only (control-web, postgres, nats).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    AdapterFailure:
+      description: The cluster adapter failed (Kubernetes unreachable, forbidden, `kubectl` error or timeout); nothing is known to have changed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    BusDown:
+      description: The server is not connected to NATS.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
   schemas:
     Health:
       type: object
@@ -50,3 +235,289 @@ components:
         message:
           type: string
           example: Route GET /nope not found
+    Problem:
+      type: object
+      description: RFC 9457 problem details.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          example: about:blank
+        title:
+          type: string
+          example: Bad Gateway
+        status:
+          type: integer
+          example: 502
+        detail:
+          type: string
+          example: The cluster adapter failed; see the server log.
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field:
+                    type: string
+                    description: JSON pointer of the bad field, for example /values/sample_step_s.
+                  message:
+                    type: string
+    ServiceState:
+      type: string
+      enum: [ok, degraded, down, unknown, not_monitored]
+    InstanceState:
+      type: string
+      enum: [ok, degraded, down]
+    Replicas:
+      type: object
+      required: [ready, desired]
+      additionalProperties: false
+      properties:
+        ready:
+          type: integer
+          minimum: 0
+        desired:
+          type: integer
+          minimum: 0
+    Instance:
+      type: object
+      description: The latest heartbeat of one instance heard in the last 15 s.
+      required: [instance, state, detail, version, config_version, sent_at]
+      additionalProperties: false
+      properties:
+        instance:
+          type: string
+          description: Host or pod name.
+        state:
+          $ref: '#/components/schemas/InstanceState'
+        detail:
+          type: string
+        version:
+          type: string
+        config_version:
+          type: integer
+          minimum: 0
+        sent_at:
+          type: [string, 'null']
+          format: date-time
+          description: The `sent_at` of the heartbeat (the instance's clock); null when the heartbeat had none.
+    ServiceRow:
+      type: object
+      required: [name, controllable, replicas, state, detail, version, config_version, last_heartbeat_at, instances]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          enum: [api, propagator, store, ros2-publisher, viz-web, control-web, postgres, nats]
+        controllable:
+          type: boolean
+          description: True for api, propagator, store, ros2-publisher, viz-web (Start/Stop allowed).
+        replicas:
+          description: Ready and desired replicas from the cluster adapter; null when the adapter failed or the cluster has no such deployment or statefulset.
+          oneOf:
+            - $ref: '#/components/schemas/Replicas'
+            - type: 'null'
+        state:
+          $ref: '#/components/schemas/ServiceState'
+        detail:
+          type: [string, 'null']
+          description: The detail of the worst instance; for nats, the connection state; null when unknown or not monitored.
+        version:
+          type: [string, 'null']
+          description: The version of the worst instance.
+        config_version:
+          type: [integer, 'null']
+          minimum: 0
+          description: The config version of the worst instance.
+        last_heartbeat_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the server received the latest heartbeat of the service (the server's clock), also after the instances expired; null when none was ever received (always for postgres and nats).
+        instances:
+          type: array
+          items:
+            $ref: '#/components/schemas/Instance'
+    ServicesStatus:
+      type: object
+      required: [bus, adapter, adapter_error, services]
+      additionalProperties: false
+      properties:
+        bus:
+          type: string
+          enum: [connected, disconnected]
+        adapter:
+          type: string
+          enum: [kubernetes, fake]
+        adapter_error:
+          type: [string, 'null']
+          description: Why the replicas are unknown; null when the adapter answered.
+        services:
+          type: array
+          minItems: 8
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/ServiceRow'
+    ScaleResult:
+      type: object
+      required: [name, replicas]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        replicas:
+          description: Read from the adapter after scaling; null when the read failed.
+          oneOf:
+            - $ref: '#/components/schemas/Replicas'
+            - type: 'null'
+    ConfigurableService:
+      type: string
+      enum: [propagator, store, ros2-publisher]
+    PropagatorValues:
+      type: object
+      required: [propagation_time_s, sample_step_s]
+      additionalProperties: false
+      description: "propagation_time_s / sample_step_s <= 100000."
+      properties:
+        propagation_time_s:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 3600
+        sample_step_s:
+          type: number
+          minimum: 0.001
+          maximum: 1
+    StoreValues:
+      type: object
+      required: [table_prefix]
+      additionalProperties: false
+      properties:
+        table_prefix:
+          type: string
+          pattern: '^([a-z][a-z0-9_]{0,15})?$'
+    StoreUpdate:
+      type: object
+      required: [table_prefix]
+      additionalProperties: false
+      description: db_user and db_password both or neither; neither keeps the credentials in force. Write-only, never returned.
+      properties:
+        table_prefix:
+          type: string
+          pattern: '^([a-z][a-z0-9_]{0,15})?$'
+        db_user:
+          type: string
+          minLength: 1
+        db_password:
+          type: string
+          minLength: 1
+          writeOnly: true
+    Ros2PublisherValues:
+      type: object
+      required: [domain_id, static_peers, trajectory_topic]
+      additionalProperties: false
+      properties:
+        domain_id:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 232
+          description: Null means no ROS2 network.
+        static_peers:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            description: A hostname or an IPv4 address.
+        trajectory_topic:
+          type: string
+          maxLength: 128
+          pattern: '^(/[a-z][a-z0-9_]*)+$'
+          description: An absolute ROS2 name without `__`.
+    ConfigValues:
+      oneOf:
+        - $ref: '#/components/schemas/PropagatorValues'
+        - $ref: '#/components/schemas/StoreValues'
+        - $ref: '#/components/schemas/Ros2PublisherValues'
+    ConfigUpdate:
+      type: object
+      required: [values]
+      additionalProperties: false
+      properties:
+        values:
+          oneOf:
+            - $ref: '#/components/schemas/PropagatorValues'
+            - $ref: '#/components/schemas/StoreUpdate'
+            - $ref: '#/components/schemas/Ros2PublisherValues'
+    ServiceConfig:
+      type: object
+      required: [service, in_force, latest_set, instances, defaults]
+      additionalProperties: false
+      properties:
+        service:
+          $ref: '#/components/schemas/ConfigurableService'
+        in_force:
+          description: The latest `ConfigApplied` with `ok`; null when the service never sent one (the card shows the defaults, version 0).
+          oneOf:
+            - type: object
+              required: [config_version, applied_at, values]
+              additionalProperties: false
+              properties:
+                config_version:
+                  type: integer
+                  minimum: 0
+                applied_at:
+                  type: string
+                  format: date-time
+                values:
+                  $ref: '#/components/schemas/ConfigValues'
+            - type: 'null'
+        latest_set:
+          description: The latest `ConfigSet` on `CONFIG`; null when none was sent.
+          oneOf:
+            - type: object
+              required: [config_version, values]
+              additionalProperties: false
+              properties:
+                config_version:
+                  type: integer
+                  minimum: 1
+                values:
+                  $ref: '#/components/schemas/ConfigValues'
+            - type: 'null'
+        instances:
+          type: array
+          items:
+            type: object
+            required: [instance, config_version, ok, error, applied_at]
+            additionalProperties: false
+            properties:
+              instance:
+                type: string
+              config_version:
+                type: integer
+                minimum: 0
+              ok:
+                type: boolean
+              error:
+                type: [string, 'null']
+              applied_at:
+                type: string
+                format: date-time
+        defaults:
+          $ref: '#/components/schemas/ConfigValues'
+    ConfigSaved:
+      type: object
+      required: [config_version, applied]
+      additionalProperties: false
+      properties:
+        config_version:
+          type: integer
+          minimum: 1
+        applied:
+          type: boolean
+          description: True when the service answered with `ok`.

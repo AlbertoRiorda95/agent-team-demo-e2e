@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { buildServer } from '../src/app.ts';
+import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 
 describe('GET /healthz', () => {
   let app: FastifyInstance;
 
   beforeEach(async () => {
-    app = buildServer();
+    app = buildApp();
     await app.ready();
   });
 
@@ -40,11 +40,24 @@ describe('GET /healthz', () => {
     expect(res.statusCode).toBe(404);
     expect(res.json()).toMatchObject({ statusCode: 404, error: 'Not Found' });
   });
+
+  it('answers a problem body for an unknown route under /api', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/nope?x=1' });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(res.json()).toEqual({
+      type: 'about:blank',
+      title: 'Not Found',
+      status: 404,
+      detail: 'Route GET /api/nope not found',
+    });
+  });
 });
 
 describe('the server over a real socket', () => {
   it('serves /healthz on a random port', async () => {
-    const app = buildServer();
+    const app = buildApp();
     try {
       const address = await app.listen({ host: '127.0.0.1', port: 0 });
       const res = await fetch(`${address}/healthz`);
@@ -58,15 +71,37 @@ describe('the server over a real socket', () => {
 });
 
 describe('loadConfig', () => {
-  it('defaults to port 5174', () => {
-    expect(loadConfig({})).toEqual({ host: '0.0.0.0', port: 5174 });
+  it('defaults to port 5174, no NATS and the fake adapter', () => {
+    expect(loadConfig({})).toEqual({
+      host: '0.0.0.0',
+      port: 5174,
+      natsUrl: undefined,
+      adapter: 'fake',
+      kubeNamespace: undefined,
+    });
   });
 
-  it('reads CONTROL_WEB_PORT', () => {
-    expect(loadConfig({ CONTROL_WEB_PORT: '8080' }).port).toBe(8080);
+  it('reads CONTROL_WEB_PORT and NATS_URL', () => {
+    const config = loadConfig({ CONTROL_WEB_PORT: '8080', NATS_URL: 'nats://nats:4222' });
+    expect(config.port).toBe(8080);
+    expect(config.natsUrl).toBe('nats://nats:4222');
   });
 
   it.each(['abc', '0', '70000', '80.5'])('rejects CONTROL_WEB_PORT=%s', (value) => {
     expect(() => loadConfig({ CONTROL_WEB_PORT: value })).toThrow(/CONTROL_WEB_PORT/);
+  });
+
+  it('reads the kubernetes adapter with its namespace', () => {
+    const config = loadConfig({ CONTROL_WEB_ADAPTER: 'kubernetes', KUBE_NAMESPACE: 'trajectory' });
+    expect(config.adapter).toBe('kubernetes');
+    expect(config.kubeNamespace).toBe('trajectory');
+  });
+
+  it('rejects an unknown adapter', () => {
+    expect(() => loadConfig({ CONTROL_WEB_ADAPTER: 'docker' })).toThrow(/CONTROL_WEB_ADAPTER/);
+  });
+
+  it.each([undefined, '', 'Bad_Name', '-x', 'a;rm'])('rejects KUBE_NAMESPACE=%s with the kubernetes adapter', (ns) => {
+    expect(() => loadConfig({ CONTROL_WEB_ADAPTER: 'kubernetes', KUBE_NAMESPACE: ns })).toThrow(/KUBE_NAMESPACE/);
   });
 });
