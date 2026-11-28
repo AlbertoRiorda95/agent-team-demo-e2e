@@ -63,6 +63,10 @@ carries the config now in force in the same member.
 |---|---|---|
 | `propagator` | `propagator` (3 / 7) | `PropagatorConfig` |
 | `store` | `store` (4 / 8) | `StoreConfig` |
+| `ros2-publisher` | `ros2_publisher` (5 / 9) | `Ros2PublisherConfig` |
+
+A service that sees a member it does not know (an older decoder) ignores it as
+an unknown field; it never applies a payload meant for another service.
 
 ### Store config
 - `table_prefix`: empty (tables `launches`, `trajectory_samples`), or
@@ -79,6 +83,20 @@ carries the config now in force in the same member.
 - Write-only: empty in a `ConfigSet` means "keep the credentials in force" (a
   prefix-only change); in a `ConfigApplied` it is always empty, whatever was
   set. The credentials and the key never appear in a log.
+
+### Ros2-publisher config
+Checked where the config is set (the control-web server, 422) and again by
+ros2-publisher (`ok = false`, from M5: until then the publisher does not read
+`config.ros2-publisher.set` and nothing answers).
+
+| Field | Rule | Default (no config: version 0) |
+|---|---|---|
+| `domain_id` (`optional uint32`) | 0–232; unset: no ROS2 network (the publisher stays `degraded`) | `ROS_DOMAIN_ID` of the environment, else unset |
+| `static_peers` (`repeated string`) | 0–8 entries, each a hostname or an IPv4 address; given to the node as `ROS_STATIC_PEERS` | `ROS_STATIC_PEERS` of the environment, else empty |
+| `trajectory_topic` (`string`) | absolute ROS2 name `^(/[a-z][a-z0-9_]*)+$`, at most 128 characters, no `__` | `/trajectory` |
+
+`domain_id` is `optional`: unset and `0` are different (0 is a valid domain).
+More topics are added later as new fields (not breaking).
 
 ## Streams
 Defined as JSON (the JetStream stream config, as `nats stream add --config`
