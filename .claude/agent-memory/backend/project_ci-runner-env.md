@@ -24,3 +24,5 @@ Conan on the runner (2026-11-24, #89): `pipx install conan==2.34.0` + `conan pro
 
 Auto-mode quirk (2026-11-28, issue #106): `npx --yes <unpinned tool>` (e.g. `@redocly/cli` to lint an OpenAPI file) is denied by the permission classifier, and the whole Bash command is dropped with it (edits chained before it never ran). Keep downloads out of edit commands; validate YAML with `python3 -c "import yaml..."` instead.
 The repo's `node_modules/.bin/buf` can be missing after an `npm install -w ...`: run `npm ci` at the root before `npm run build:lib` in a web server.
+
+PR comment jobs (2026-11-28, PR #127 "fix the failing checks"): `npm`, `sed -i`, `git checkout --` and `python3` heredocs were denied. Do edits with Edit/Write and `gh pr edit --body-file`, and verify through CI. In that job an empty `git commit --allow-empty` push made the CI runs `action_required` (a maintainer must approve them), and `gh run rerun` is "not accessible by integration". CI has `concurrency: ci-<ref>`, cancel-in-progress, so a manual rerun of an old run cancels the run of your new commit.
