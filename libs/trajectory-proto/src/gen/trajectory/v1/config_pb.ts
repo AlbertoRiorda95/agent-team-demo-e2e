@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file trajectory/v1/config.proto.
  */
 export const file_trajectory_v1_config: GenFile = /*@__PURE__*/
-  fileDesc("Chp0cmFqZWN0b3J5L3YxL2NvbmZpZy5wcm90bxINdHJhamVjdG9yeS52MSJFChBQcm9wYWdhdG9yQ29uZmlnEhoKEnByb3BhZ2F0aW9uX3RpbWVfcxgBIAEoARIVCg1zYW1wbGVfc3RlcF9zGAIgASgBIkIKC1N0b3JlQ29uZmlnEhQKDHRhYmxlX3ByZWZpeBgBIAEoCRIdChVkYl9jcmVkZW50aWFsc19zZWFsZWQYAiABKAwiowEKCUNvbmZpZ1NldBIPCgdzZXJ2aWNlGAEgASgJEhYKDmNvbmZpZ192ZXJzaW9uGAIgASgEEjUKCnByb3BhZ2F0b3IYAyABKAsyHy50cmFqZWN0b3J5LnYxLlByb3BhZ2F0b3JDb25maWdIABIrCgVzdG9yZRgEIAEoCzIaLnRyYWplY3RvcnkudjEuU3RvcmVDb25maWdIAEIJCgdwYXlsb2FkIoQCCg1Db25maWdBcHBsaWVkEg8KB3NlcnZpY2UYASABKAkSEAoIaW5zdGFuY2UYAiABKAkSFgoOY29uZmlnX3ZlcnNpb24YAyABKAQSCgoCb2sYBCABKAgSDQoFZXJyb3IYBSABKAkSLgoKYXBwbGllZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNQoKcHJvcGFnYXRvchgHIAEoCzIfLnRyYWplY3RvcnkudjEuUHJvcGFnYXRvckNvbmZpZ0gAEisKBXN0b3JlGAggASgLMhoudHJhamVjdG9yeS52MS5TdG9yZUNvbmZpZ0gAQgkKB3BheWxvYWRiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("Chp0cmFqZWN0b3J5L3YxL2NvbmZpZy5wcm90bxINdHJhamVjdG9yeS52MSJFChBQcm9wYWdhdG9yQ29uZmlnEhoKEnByb3BhZ2F0aW9uX3RpbWVfcxgBIAEoARIVCg1zYW1wbGVfc3RlcF9zGAIgASgBIkIKC1N0b3JlQ29uZmlnEhQKDHRhYmxlX3ByZWZpeBgBIAEoCRIdChVkYl9jcmVkZW50aWFsc19zZWFsZWQYAiABKAwiawoTUm9zMlB1Ymxpc2hlckNvbmZpZxIWCglkb21haW5faWQYASABKA1IAIgBARIUCgxzdGF0aWNfcGVlcnMYAiADKAkSGAoQdHJhamVjdG9yeV90b3BpYxgDIAEoCUIMCgpfZG9tYWluX2lkIuEBCglDb25maWdTZXQSDwoHc2VydmljZRgBIAEoCRIWCg5jb25maWdfdmVyc2lvbhgCIAEoBBI1Cgpwcm9wYWdhdG9yGAMgASgLMh8udHJhamVjdG9yeS52MS5Qcm9wYWdhdG9yQ29uZmlnSAASKwoFc3RvcmUYBCABKAsyGi50cmFqZWN0b3J5LnYxLlN0b3JlQ29uZmlnSAASPAoOcm9zMl9wdWJsaXNoZXIYBSABKAsyIi50cmFqZWN0b3J5LnYxLlJvczJQdWJsaXNoZXJDb25maWdIAEIJCgdwYXlsb2FkIsICCg1Db25maWdBcHBsaWVkEg8KB3NlcnZpY2UYASABKAkSEAoIaW5zdGFuY2UYAiABKAkSFgoOY29uZmlnX3ZlcnNpb24YAyABKAQSCgoCb2sYBCABKAgSDQoFZXJyb3IYBSABKAkSLgoKYXBwbGllZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNQoKcHJvcGFnYXRvchgHIAEoCzIfLnRyYWplY3RvcnkudjEuUHJvcGFnYXRvckNvbmZpZ0gAEisKBXN0b3JlGAggASgLMhoudHJhamVjdG9yeS52MS5TdG9yZUNvbmZpZ0gAEjwKDnJvczJfcHVibGlzaGVyGAkgASgLMiIudHJhamVjdG9yeS52MS5Sb3MyUHVibGlzaGVyQ29uZmlnSABCCQoHcGF5bG9hZGIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * The runtime config of the propagator.
@@ -76,6 +76,45 @@ export const StoreConfigSchema: GenMessage<StoreConfig> = /*@__PURE__*/
   messageDesc(file_trajectory_v1_config, 1);
 
 /**
+ * The runtime config of the ros2-publisher. The rules and the version-0
+ * defaults: proto/README.md > Ros2-publisher config. More topics are added
+ * later as new fields.
+ *
+ * @generated from message trajectory.v1.Ros2PublisherConfig
+ */
+export type Ros2PublisherConfig = Message<"trajectory.v1.Ros2PublisherConfig"> & {
+  /**
+   * The ROS2 domain id, 0-232; unset: no ROS2 network (the publisher stays
+   * degraded).
+   *
+   * @generated from field: optional uint32 domain_id = 1;
+   */
+  domainId?: number | undefined;
+
+  /**
+   * 0-8 hostnames or IPv4 addresses, given to the node as ROS_STATIC_PEERS.
+   *
+   * @generated from field: repeated string static_peers = 2;
+   */
+  staticPeers: string[];
+
+  /**
+   * The absolute ROS2 name of the trajectory topic: ^(/[a-z][a-z0-9_]*)+$, at
+   * most 128 characters, no "__".
+   *
+   * @generated from field: string trajectory_topic = 3;
+   */
+  trajectoryTopic: string;
+};
+
+/**
+ * Describes the message trajectory.v1.Ros2PublisherConfig.
+ * Use `create(Ros2PublisherConfigSchema)` to create a new message.
+ */
+export const Ros2PublisherConfigSchema: GenMessage<Ros2PublisherConfig> = /*@__PURE__*/
+  messageDesc(file_trajectory_v1_config, 2);
+
+/**
  * A new config for a service, published by control-web. Subject
  * `config.<service>.set` (stream CONFIG keeps the latest per subject).
  *
@@ -97,8 +136,7 @@ export type ConfigSet = Message<"trajectory.v1.ConfigSet"> & {
   configVersion: bigint;
 
   /**
-   * The config of the service. The ros2-publisher payload is added later as
-   * a new field.
+   * The config of the service.
    *
    * @generated from oneof trajectory.v1.ConfigSet.payload
    */
@@ -118,6 +156,14 @@ export type ConfigSet = Message<"trajectory.v1.ConfigSet"> & {
      */
     value: StoreConfig;
     case: "store";
+  } | {
+    /**
+     * The ros2-publisher config.
+     *
+     * @generated from field: trajectory.v1.Ros2PublisherConfig ros2_publisher = 5;
+     */
+    value: Ros2PublisherConfig;
+    case: "ros2Publisher";
   } | { case: undefined; value?: undefined };
 };
 
@@ -126,7 +172,7 @@ export type ConfigSet = Message<"trajectory.v1.ConfigSet"> & {
  * Use `create(ConfigSetSchema)` to create a new message.
  */
 export const ConfigSetSchema: GenMessage<ConfigSet> = /*@__PURE__*/
-  messageDesc(file_trajectory_v1_config, 2);
+  messageDesc(file_trajectory_v1_config, 3);
 
 /**
  * The answer of a service instance to a ConfigSet. Subject
@@ -198,6 +244,14 @@ export type ConfigApplied = Message<"trajectory.v1.ConfigApplied"> & {
      */
     value: StoreConfig;
     case: "store";
+  } | {
+    /**
+     * The ros2-publisher config.
+     *
+     * @generated from field: trajectory.v1.Ros2PublisherConfig ros2_publisher = 9;
+     */
+    value: Ros2PublisherConfig;
+    case: "ros2Publisher";
   } | { case: undefined; value?: undefined };
 };
 
@@ -206,5 +260,5 @@ export type ConfigApplied = Message<"trajectory.v1.ConfigApplied"> & {
  * Use `create(ConfigAppliedSchema)` to create a new message.
  */
 export const ConfigAppliedSchema: GenMessage<ConfigApplied> = /*@__PURE__*/
-  messageDesc(file_trajectory_v1_config, 3);
+  messageDesc(file_trajectory_v1_config, 4);
 
