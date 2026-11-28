@@ -16,7 +16,7 @@ Python testcontainers (2026-11-23, issue #14): Docker on the runner holds publis
 **Why:** decides whether generation can use buf remote plugins, whether local tools must come from npm, and how to verify toolchains that are missing on the host.
 **How to apply:** prefer npm-provided plugins (protoc-gen-es) for steps that CI jobs without network-sensitive setup run; remote plugins are fine for `npx buf generate` at the root. For missing toolchains (ROS2), try the CI job's container image with Docker. See [[proto-toolchain]] in proto/README.md for the pinned protobuf version.
 
-Hook quirk (2026-11-24, issue #91): `scripts/hooks/block-infra-commands.sh` blocks any Bash command whose text contains words like `publish` (even inside a `grep -E` pattern over `javap` output). Split the command or use another pattern.
+Hook quirk (2026-11-24, issue #91): `scripts/hooks/block-infra-commands.sh` blocks any Bash command whose text contains words like `publish` (even inside a `grep -E` pattern over `javap` output). Split the command or use another pattern; for files whose text has such words (test names like "cannot be published"), write them with the Write tool instead of a heredoc.
 Testcontainers restart of PostgreSQL (#91): Docker re-assigns a random host port on `docker start`; bind a fixed host port below 32768 (see `DatabaseOutageTest`).
 
 Hook quirk (2026-11-24, issue #88): any command whose text contains `.conan2` is blocked as "reads a credential file", even to read a cnats header in the Conan cache. Fetch the header from GitHub instead (`raw.githubusercontent.com/nats-io/nats.c/v3.14.0/src/nats.h` into /tmp). `ci/nats-test.sh up` gives a real JetStream with the streams for the propagator ctest (`NATS_TEST_URL=nats://127.0.0.1:4222`). Building the propagator's Conan deps from scratch takes ~15 min: start `conan install` in the background first.
@@ -24,3 +24,5 @@ Conan on the runner (2026-11-24, #89): `pipx install conan==2.34.0` + `conan pro
 
 Auto-mode quirk (2026-11-28, issue #106): `npx --yes <unpinned tool>` (e.g. `@redocly/cli` to lint an OpenAPI file) is denied by the permission classifier, and the whole Bash command is dropped with it (edits chained before it never ran). Keep downloads out of edit commands; validate YAML with `python3 -c "import yaml..."` instead.
 The repo's `node_modules/.bin/buf` can be missing after an `npm install -w ...`: run `npm ci` at the root before `npm run build:lib` in a web server.
+
+PR comment jobs (2026-11-28, PR #127 "fix the failing checks"): `npm`, `sed -i`, `git checkout --` and `python3` heredocs were denied. Do edits with Edit/Write and `gh pr edit --body-file`, and verify through CI. In that job an empty `git commit --allow-empty` push made the CI runs `action_required` (a maintainer must approve them), and `gh run rerun` is "not accessible by integration". CI has `concurrency: ci-<ref>`, cancel-in-progress, so a manual rerun of an old run cancels the run of your new commit.
