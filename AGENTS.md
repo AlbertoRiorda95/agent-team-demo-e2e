@@ -34,7 +34,7 @@ Run them from the repository root unless a folder is given.
   - propagator: `cd services/propagator && cmake --preset release && cmake --build --preset release && ctest --preset release`
   - ros2-publisher: `cd services/ros2-publisher && colcon build && colcon test && colcon test-result --verbose`
   - store: `cd services/store && ./gradlew test` (one class: `./gradlew test --tests '<Class>'`)
-  - web apps, proto lib: `npm test --workspaces --if-present` (one app: `npm test -w services/viz-web`; one file: `npx vitest run <file>`)
+  - web apps, proto lib: `npm test --workspaces --if-present` (one app: `npm test -w @agent-team-demo-e2e/viz-web`; one file: `npx vitest run <file>`)
   - UI: `npx playwright test`
 - Lint: `npm run lint` (ESLint, web apps; one file: `npx eslint <file>`);
   `cd services/api && uv run ruff check . && uv run ruff format --check .`;
@@ -44,8 +44,8 @@ Run them from the repository root unless a folder is given.
   clang-tidy through the CMake preset of `services/propagator`.
 - Generate code from `proto/`: `npx buf generate`.
 - Dev: `docker compose up` (NATS, PostgreSQL, the services); `npm run dev -w
-  services/viz-web` (port 5173), `npm run dev -w services/control-web` (port
-  5174); api on port 8000.
+  @agent-team-demo-e2e/viz-web` (port 5173), `npm run dev -w
+  @agent-team-demo-e2e/control-web` (port 5174); api on port 8000.
 
 ## How work is delegated in this project
 Route by file boundary, not by topic:
