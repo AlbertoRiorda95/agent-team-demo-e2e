@@ -15,13 +15,15 @@
     "test:server": "npm run build:lib && vitest run --root server",
     "typecheck": "vue-tsc --noEmit && npm run typecheck:server",
     "typecheck:server": "npm run build:lib && tsc -p server/tsconfig.json",
-    "build:lib": "npm --prefix ../../libs/trajectory-proto run build"
+    "build:lib": "npm --prefix ../../libs/trajectory-proto run build",
+    "gen:api": "openapi-typescript server/openapi.yaml -o src/api/schema.d.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
     "@vitejs/plugin-vue": "6.0.11",
     "@vue/test-utils": "2.4.6",
     "jsdom": "26.0.0",
+    "openapi-typescript": "7.13.0",
     "testcontainers": "12.2.2",
     "vite": "8.3.8",
     "vitest": "5.1.1",
