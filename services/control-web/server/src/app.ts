@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { sendProblem } from './http/problem.ts';
+import { registerConfigRoutes, type ConfigRoutes } from './http/config-routes.ts';
 import { registerServiceRoutes, type ServiceRoutes } from './http/service-routes.ts';
 
 export interface Health {
@@ -15,6 +16,8 @@ export interface Health {
 export interface AppOptions {
   /** The use cases behind `/api/services`; the routes are not there without them. */
   services?: ServiceRoutes;
+  /** The use cases behind `/api/config/{service}`; the routes are not there without them. */
+  config?: ConfigRoutes;
   /** The built UI (`services/control-web/dist`), served at `/`; not served when the folder does not exist. */
   uiDir?: string;
   /** Fastify logger option: JSON logs in production, off in the tests. */
@@ -68,6 +71,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   });
 
   if (options.services !== undefined) registerServiceRoutes(app, options.services);
+  if (options.config !== undefined) registerConfigRoutes(app, options.config);
 
   if (options.uiDir !== undefined) {
     if (existsSync(options.uiDir)) {
