@@ -1,6 +1,6 @@
 {
   "name": "@albertoriorda95/trajectory-proto",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "TypeScript types of the Protobuf messages of agent-team-demo-e2e, generated from proto/ with protobuf-es.",
   "license": "UNLICENSED",
   "type": "module",
@@ -21,7 +21,8 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "generate": "buf generate ../.. --template buf.gen.yaml",
