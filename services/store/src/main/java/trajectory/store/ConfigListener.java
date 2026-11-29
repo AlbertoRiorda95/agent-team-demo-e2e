@@ -7,14 +7,20 @@ import io.nats.client.Message;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import trajectory.v1.Config.ConfigApplied;
 import trajectory.v1.Config.StoreConfig;
+import trajectory.v1.Service.PipelineError;
 
 /**
  * The NATS adapter of {@link ApplyStoreConfig}: a subscription of this instance to {@code
  * config.store.set} (new messages only), each answered with a {@code ConfigApplied} on {@code
  * config.store.applied}. The answer carries the config in force with an always empty {@code
  * db_credentials_sealed} (write-only). One log line per set: version, ok, prefix, error.
+ *
+ * <p>At start-up the live sets are held back until {@link #release()}: the latest set of the
+ * {@code CONFIG} stream ({@link #applyAtStartup(byte[])}) goes first, so a live set never races
+ * with it.
  */
 public final class ConfigListener implements AutoCloseable {
   private static final java.time.Duration FLUSH_TIMEOUT = java.time.Duration.ofSeconds(2);
@@ -24,6 +30,8 @@ public final class ConfigListener implements AutoCloseable {
   private final ServiceHealth health;
   private final JsonLog log;
   private final String instance;
+  private final CountDownLatch released = new CountDownLatch(1);
+  private volatile boolean closing;
   private Dispatcher dispatcher;
 
   /**
@@ -45,7 +53,10 @@ public final class ConfigListener implements AutoCloseable {
     this.instance = instance;
   }
 
-  /** Subscribes to {@code config.store.set}; the sets are handled one at a time. */
+  /**
+   * Subscribes to {@code config.store.set}; the sets are handled one at a time, once {@link
+   * #release()} is called.
+   */
   public synchronized void start() {
     if (dispatcher != null) {
       return;
@@ -62,8 +73,42 @@ public final class ConfigListener implements AutoCloseable {
     }
   }
 
+  /** Lets the live sets through (they wait in the dispatcher until then). */
+  public void release() {
+    released.countDown();
+  }
+
+  /**
+   * Handles the latest set of the {@code CONFIG} stream at start-up, as a live set (same rules,
+   * one log line, one answer). When it is refused the config in force stays (the file or the
+   * defaults) and a {@code PipelineError} is published too.
+   *
+   * @param data the payload of the stream's latest {@code config.store.set}
+   * @return the result of the set
+   */
+  public ApplyStoreConfig.Result applyAtStartup(byte[] data) {
+    ApplyStoreConfig.Result result = apply(data, "config set at start-up");
+    if (!result.ok()) {
+      reportError("config set at start-up refused: " + result.error(), Instant.now());
+    }
+    return result;
+  }
+
   private void onSet(Message msg) {
-    ApplyStoreConfig.Result result = useCase.handle(msg.getData());
+    try {
+      released.await();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return; // closing
+    }
+    if (closing) {
+      return; // held back until close: dropped, the stream still holds the latest
+    }
+    apply(msg.getData(), "config set");
+  }
+
+  private ApplyStoreConfig.Result apply(byte[] data, String logMessage) {
+    ApplyStoreConfig.Result result = useCase.handle(data == null ? new byte[0] : data);
     if (result.changed()) {
       health.configFile(true);
     }
@@ -74,11 +119,31 @@ public final class ConfigListener implements AutoCloseable {
     fields.put("changed", String.valueOf(result.changed()));
     if (!result.ok()) {
       fields.put("error", result.error());
-      log.warn("config set", fields);
+      log.warn(logMessage, fields);
     } else {
-      log.info("config set", fields);
+      log.info(logMessage, fields);
     }
     answer(result.ok(), result.error(), result.inForce());
+    return result;
+  }
+
+  private void reportError(String message, Instant now) {
+    try {
+      nats.publish(Subjects.PIPELINE_ERRORS, pipelineError(message, now).toByteArray());
+    } catch (RuntimeException e) {
+      log.warn("cannot report the pipeline error", Map.of("error", String.valueOf(e.getMessage())));
+    }
+  }
+
+  /** The error of a refused set: no launch, the subject of the set. */
+  static PipelineError pipelineError(String message, Instant now) {
+    return PipelineError.newBuilder()
+        .setService(Subjects.SERVICE)
+        .setSubject(Subjects.CONFIG_SET)
+        .setMessage(message)
+        .setOccurredAt(
+            Timestamp.newBuilder().setSeconds(now.getEpochSecond()).setNanos(now.getNano()))
+        .build();
   }
 
   /**
@@ -117,6 +182,8 @@ public final class ConfigListener implements AutoCloseable {
   /** Unsubscribes; a set being handled finishes first. */
   @Override
   public synchronized void close() {
+    closing = true;
+    released.countDown(); // a held set is dropped, not applied while closing
     if (dispatcher != null) {
       nats.closeDispatcher(dispatcher);
       dispatcher = null;
