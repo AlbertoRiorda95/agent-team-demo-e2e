@@ -165,6 +165,18 @@ class Ros2PublisherOnNats : public ::testing::Test {
     jsCtx* js = nullptr;
     ASSERT_EQ(natsConnection_JetStream(&js, connection_.get(), nullptr), NATS_OK);
     js_.reset(js);
+    // The CONFIG stream keeps the latest set, which every start-up reads: each
+    // test starts with none, unless it sends one itself.
+    purge_config_sets();
+  }
+
+  void purge_config_sets() {
+    jsOptions options;
+    jsOptions_Init(&options);
+    options.Stream.Purge.Subject = "config.ros2-publisher.set";
+    jsErrCode code{};
+    ASSERT_EQ(js_PurgeStream(js_.get(), "CONFIG", &options, &code), NATS_OK)
+        << "jetstream error " << static_cast<int>(code);
   }
 
   Subscription subscribe(const char* subject) {
@@ -651,6 +663,108 @@ TEST_F(Ros2PublisherOnNats, ACorruptLocalFileStartsWithTheDefaultsDegradedUntilA
   ASSERT_TRUE(heartbeat.has_value()) << service.stop();
   EXPECT_EQ(heartbeat->config_version(), 1U);
   EXPECT_EQ(heartbeat->state(), ServiceStatus::STATE_OK) << heartbeat->detail();
+}
+
+// --- the config at start-up (docs/design/kubernetes-deployment.md > Test seams)
+
+TEST_F(Ros2PublisherOnNats, TheLatestSetOfTheStreamIsInForceBeforeTheFirstTrajectory) {
+  const auto domain = test_support::isolated_domain(30);
+  const std::string topic = random_topic();
+  const std::string id = random_launch_id();
+  const Subscription applied = subscribe("config.ros2-publisher.applied");
+  const Subscription status = subscribe("status.ros2-publisher");
+  test_support::TrajectoryProbe old_topic(domain, "/trajectory");
+  test_support::TrajectoryProbe new_topic(domain, topic);
+  const TempConfig config;
+  // Both before the start: the set kept by the stream, and work waiting.
+  send_config(config_set(5, domain, topic));
+  ASSERT_GT(send_computed(test_support::valid_trajectory(id)), 0U);
+
+  RunningService service(url_, on_domain(domain), config.path());
+  const auto startup = next_applied(applied.get(), 5);
+  ASSERT_TRUE(startup.has_value()) << service.stop();
+  EXPECT_TRUE(startup->ok()) << startup->error();
+  EXPECT_EQ(startup->ros2_publisher().trajectory_topic(), topic);
+
+  // Config before work: the waiting trajectory goes on the topic of the set.
+  EXPECT_TRUE(new_topic.wait_for(id, 15s)) << service.stop();
+  EXPECT_FALSE(old_topic.wait_for(id, 1s));
+  const auto heartbeat = next_heartbeat(status.get(), 10s);
+  ASSERT_TRUE(heartbeat.has_value()) << service.stop();
+  EXPECT_EQ(heartbeat->config_version(), 5U);
+  EXPECT_TRUE(std::filesystem::exists(config.path()));
+
+  const std::string log = service.stop();
+  EXPECT_NE(log.find("\"msg\":\"config at start-up\",\"version\":\"5\",\"ok\":\"true\","
+                     "\"outcome\":\"applied\""),
+            std::string::npos)
+      << log;
+  // Exactly one start-up answer: the outcome of the set, no ok of version 0.
+  EXPECT_FALSE(next_applied(applied.get(), 0, 1s).has_value());
+}
+
+TEST_F(Ros2PublisherOnNats, WithNoSetInTheStreamTheLocalFileIsInForce) {
+  const auto domain = test_support::isolated_domain(31);
+  const std::string topic = random_topic();
+  const Subscription applied = subscribe("config.ros2-publisher.applied");
+  const TempConfig config;
+  const ros2_publisher::Ros2Config saved{.version = 4,
+                                         .domain_id = static_cast<std::uint32_t>(domain),
+                                         .static_peers = {},
+                                         .trajectory_topic = topic};
+  ASSERT_FALSE(ros2_publisher::save_config_file(config.path(), saved).has_value());
+
+  test_support::TrajectoryProbe probe(domain, topic);
+  RunningService service(url_, ros2_publisher::NetworkConfig{}, config.path());
+  const auto startup = next_applied(applied.get(), 4);
+  ASSERT_TRUE(startup.has_value()) << service.stop();
+  EXPECT_TRUE(startup->ok());
+  EXPECT_EQ(startup->ros2_publisher().trajectory_topic(), topic);
+
+  ASSERT_TRUE(probe.wait_for_publisher(10s)) << service.stop();
+  const std::string id = random_launch_id();
+  ASSERT_GT(send_computed(test_support::valid_trajectory(id)), 0U);
+  EXPECT_TRUE(probe.wait_for(id, 10s)) << service.stop();
+  const std::string log = service.stop();
+  EXPECT_NE(log.find("no config in the stream"), std::string::npos) << log;
+}
+
+TEST_F(Ros2PublisherOnNats, ARefusedSetInTheStreamKeepsTheFileAndIsAPipelineError) {
+  const auto domain = test_support::isolated_domain(32);
+  const std::string id = random_launch_id();
+  const Subscription applied = subscribe("config.ros2-publisher.applied");
+  const Subscription errors = subscribe("pipeline.errors");
+  test_support::TrajectoryProbe probe(domain, "/trajectory");
+  const TempConfig config;
+  send_config(config_set(2, domain, "relative/topic"));
+
+  RunningService service(url_, on_domain(domain), config.path());
+  // A refusal carries the config still in force: the defaults, version 0.
+  const auto answer = next_applied(applied.get(), 0);
+  ASSERT_TRUE(answer.has_value()) << service.stop();
+  EXPECT_FALSE(answer->ok());
+  EXPECT_NE(answer->error().find("trajectory_topic"), std::string::npos) << answer->error();
+  EXPECT_EQ(answer->ros2_publisher().trajectory_topic(), "/trajectory");
+
+  PipelineError error;
+  const Message message = next_matching(errors.get(), 10s, [&](natsMsg* m) {
+    return error.ParseFromString(payload_of(m)) && error.service() == "ros2-publisher" &&
+           error.subject() == "config.ros2-publisher.set";
+  });
+  ASSERT_NE(message, nullptr) << service.stop();
+  EXPECT_EQ(error.message(), answer->error());
+  EXPECT_EQ(error.launch_id(), "");
+
+  // The work goes on with the config in force.
+  ASSERT_TRUE(probe.wait_for_publisher(10s)) << service.stop();
+  ASSERT_GT(send_computed(test_support::valid_trajectory(id)), 0U);
+  EXPECT_TRUE(probe.wait_for(id, 10s)) << service.stop();
+  EXPECT_FALSE(std::filesystem::exists(config.path()));
+  const std::string log = service.stop();
+  EXPECT_NE(log.find("\"msg\":\"config at start-up\",\"version\":\"2\",\"ok\":\"false\","
+                     "\"outcome\":\"rejected\""),
+            std::string::npos)
+      << log;
 }
 
 // No NATS_TEST_URL needed: nothing listens on port 1.
