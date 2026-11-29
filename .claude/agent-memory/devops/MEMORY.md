@@ -4,3 +4,4 @@
 - [Compose NATS](project_compose-nats.md) — nats.conf for max_payload; no inline configs on read_only; nats-init skips streams; nats pub smoke test
 - [Workflow push blocked](project_workflow-push-blocked.md) — CI token cannot push .github/workflows/ (try it, then reset and paste the diff in the PR); use --body-file
 - [kubectl trivy](project_kubectl-trivy.md) — 3 kubectl HIGH ignored in .trivyignore.yaml until 2027-01-28 (PR #129); when/how to remove
+- [ros2 conan colcon](project_ros2-conan-colcon.md) — ci/ros2-publisher.sh shared by CI+Dockerfile; conan venv off PATH; docker run not container job

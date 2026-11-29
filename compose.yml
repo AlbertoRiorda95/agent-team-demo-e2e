@@ -231,7 +231,19 @@ services:
       context: .
       dockerfile: services/ros2-publisher/Dockerfile
     read_only: true
-    # ROS_DOMAIN_ID and ROS_STATIC_PEERS unset: the node logs "no ROS2 network configured"
+    environment:
+      NATS_URL: nats://nats:4222
+      # the config in force (docs/design/ros2-publishing.md > Data and API),
+      # kept across restarts in the ros2-publisher-config volume
+      ROS2_PUBLISHER_CONFIG_PATH: /var/lib/ros2-publisher/config.json
+      # the version-0 ROS2 network, from the dotenv file; unset (empty) by default:
+      # no ROS2 network, the node stays up and reports "no ROS2 network configured"
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-}
+      ROS_STATIC_PEERS: ${ROS_STATIC_PEERS:-}
+    volumes:
+      # writable on the read-only root filesystem; the image creates the
+      # folder owned by uid 10001, so a new volume starts writable for it
+      - ros2-publisher-config:/var/lib/ros2-publisher
     tmpfs:
       - /tmp                     # ROS_HOME=/tmp/ros (ROS logs)
     depends_on:
@@ -342,3 +354,4 @@ volumes:
   postgres-data:
   propagator-config:            # propagator's local config file
   store-config:                 # store's local config file (sealed credentials)
+  ros2-publisher-config:        # ros2-publisher's local config file
