@@ -258,10 +258,7 @@ onMounted(() => void load());
         v-if="sentNotConfirmed && latestSet"
         class="note"
       >
-        Sent as version {{ latestSet.config_version }}, not confirmed
-        <template v-if="service === 'ros2-publisher'">
-          . ros2-publisher applies its config from M5.
-        </template>
+        Sent as version {{ latestSet.config_version }}, not confirmed.<template v-if="service === 'ros2-publisher'"> ros2-publisher applies its config from M5.</template>
       </p>
 
       <!-- propagator -->
