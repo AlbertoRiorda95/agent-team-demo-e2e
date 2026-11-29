@@ -17,8 +17,8 @@ std::optional<std::string> process_env(std::string_view name);
 /// The largest ROS2 domain id (proto/README.md > Ros2-publisher config).
 inline constexpr std::size_t max_domain_id = 232;
 
-/// The ROS2 network settings: at version 0 (row 5 adds the config), the
-/// ones found in the environment.
+/// The ROS2 network settings found in the environment: the version-0
+/// defaults of the config (config.hpp > defaults_from_env).
 struct NetworkConfig {
   std::optional<std::string> domain_id;     ///< ROS_DOMAIN_ID
   std::optional<std::string> static_peers;  ///< ROS_STATIC_PEERS
