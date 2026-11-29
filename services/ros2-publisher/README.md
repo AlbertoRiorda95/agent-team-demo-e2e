@@ -99,7 +99,8 @@ By hand: `ci/nats-test.sh up`, then `ci/ros2-publisher.sh test` in
 propagator's config:
 
 - In: a core NATS subscription per instance to `config.ros2-publisher.set`
-  (`ConfigSet`, only the sets published after start-up). Validated: `service`
+  (`ConfigSet`, the sets published after start-up), and at start-up the
+  latest set kept by the `CONFIG` stream (below). Validated: `service`
   = `ros2-publisher`, the `ros2_publisher` payload, `domain_id` 0–232 or
   unset, 0–8 `static_peers` each a hostname or an IPv4 address,
   `trajectory_topic` `^(/[a-z][a-z0-9_]*)+$`, at most 128 characters, no
@@ -116,11 +117,20 @@ propagator's config:
 - Out: a `ConfigApplied` on `config.ros2-publisher.applied` (JetStream, the
   `CONFIG` stream) for every set, with `ok`, `error` and the config in force
   (a refusal carries the version and config still in force); and one at
-  start-up, ok = true, of the config in force.
-- Start-up: the local file `{"config_version", "domain_id" (number or null),
-  "static_peers", "trajectory_topic"}`; no file: the version-0 defaults from
-  the environment; unreadable, corrupt or invalid: the defaults, logged, and
-  `degraded` until a valid set is applied.
+  start-up: the outcome of the stream's latest set, or ok = true of the
+  config in force when the stream has none.
+- Start-up: first the local file `{"config_version", "domain_id" (number or
+  null), "static_peers", "trajectory_topic"}`; no file: the version-0
+  defaults from the environment; unreadable, corrupt or invalid: the
+  defaults, logged, and `degraded` until a valid set is applied. Then, once
+  connected and before any trajectory is pulled, the latest
+  `config.ros2-publisher.set` of the `CONFIG` stream (the single config
+  source, `docs/design/kubernetes-deployment.md`), handled as a live set
+  (version rule against the file: the same version is only acknowledged).
+  The stream has none: the file or the defaults stay. Refused: the file or
+  the defaults stay, with a refused `ConfigApplied` and a `PipelineError`
+  (subject `config.ros2-publisher.set`). A failed read is retried; no work
+  is consumed until it succeeds. Log line `config at start-up`.
 
 ## Topic and QoS
 - Topic: `trajectory_topic` of `Ros2PublisherConfig` (`proto/README.md` >
