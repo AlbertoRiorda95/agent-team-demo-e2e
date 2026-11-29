@@ -1,0 +1,1 @@
+- [Compose verification runs](project_compose-verification-runs.md) — .env blocked (use --env-file), 30 min build, NATS restart drops streams, 300 s per launch
