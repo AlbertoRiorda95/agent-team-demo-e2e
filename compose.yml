@@ -314,9 +314,19 @@ services:
     read_only: true
     environment:
       CONTROL_WEB_PORT: "5174"
+      NATS_URL: nats://nats:4222
+      # the same key as store (see .env.example): control-web seals the DB
+      # credentials of a store config set with it (docs/design/control-panel.md)
+      STORE_CONFIG_KEY: ${STORE_CONFIG_KEY:-}
+      # in-memory replicas, no Kubernetes in compose ("Simulated: no Kubernetes");
+      # the `kubernetes` adapter and its kubectl are for minikube (M6)
+      CONTROL_WEB_ADAPTER: fake
     ports:
       # host port 3002 by default: 5174 is the Vite dev server of the control-web UI
       - "127.0.0.1:${CONTROL_WEB_SERVER_PORT:-3002}:5174"
+    depends_on:
+      nats-init:                 # the JetStream streams exist
+        condition: service_completed_successfully
     deploy:
       resources:
         limits:
