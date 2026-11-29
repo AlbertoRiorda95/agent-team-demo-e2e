@@ -2,8 +2,16 @@
 // replicas and heartbeat state, start and stop the controllable ones
 // (docs/design/control-panel.md > User flows 2-4).
 import type { HeartbeatBoard, InstanceView } from '../domain/heartbeats.ts';
-import { SERVICES, findService, type ServiceDefinition } from '../domain/services.ts';
-import { AdapterError, type Bus, type ClusterAdapter, type Clock, type Logger, type Replicas } from './ports.ts';
+import { SERVICES, defaultReplicaCount, findService, type ServiceDefinition } from '../domain/services.ts';
+import {
+  AdapterError,
+  type Bus,
+  type ClusterAdapter,
+  type Clock,
+  type Logger,
+  type Replicas,
+  type Workload,
+} from './ports.ts';
 
 export type ServiceState = 'ok' | 'degraded' | 'down' | 'unknown' | 'not_monitored';
 
@@ -56,11 +64,11 @@ export class Cluster {
     return this.#lastError;
   }
 
-  listReplicas(): Promise<Map<string, Replicas>> {
+  listReplicas(): Promise<Map<string, Workload>> {
     return this.#track(() => this.#adapter.listReplicas());
   }
 
-  scale(name: string, replicas: 0 | 1): Promise<void> {
+  scale(name: string, replicas: number): Promise<void> {
     return this.#track(() => this.#adapter.scale(name, replicas));
   }
 
@@ -88,7 +96,7 @@ export interface ServicesDeps {
 export function listServices(deps: ServicesDeps): () => Promise<ServicesStatus> {
   const clock = deps.clock ?? (() => new Date());
   return async () => {
-    let replicas: Map<string, Replicas> | undefined;
+    let replicas: Map<string, Workload> | undefined;
     let adapterError: string | null = null;
     try {
       // PERF: one kubectl call per request (every 5 s per open page).
@@ -102,7 +110,9 @@ export function listServices(deps: ServicesDeps): () => Promise<ServicesStatus> 
       bus: connected ? 'connected' : 'disconnected',
       adapter: deps.cluster.kind,
       adapterError,
-      services: SERVICES.map((service) => row(service, replicas?.get(service.name) ?? null, connected, deps.board, now)),
+      services: SERVICES.map((service) =>
+        row(service, replicasOf(replicas?.get(service.name)), connected, deps.board, now),
+      ),
     };
   };
 }
@@ -141,25 +151,37 @@ function row(
   }
 }
 
+/** Only the ready and desired counts: the annotation stays inside the server. */
+function replicasOf(workload: Workload | undefined): Replicas | null {
+  return workload === undefined ? null : { ready: workload.ready, desired: workload.desired };
+}
+
+export type ScaleAction = 'start' | 'stop';
+
 export interface ControlDeps {
   cluster: Cluster;
   logger: Logger;
 }
 
-/** Scales a controllable service to `replicas`; nothing changes when it is already there. */
-export function scaleService(deps: ControlDeps): (name: string, replicas: 0 | 1) => Promise<ScaleResult> {
-  return async (name, target) => {
+/**
+ * Stop scales a controllable service to 0, Start to the default replica count
+ * of its deployment (the `trajectory.local/default-replicas` annotation, 1
+ * when absent or invalid); nothing changes when it is already there.
+ */
+export function scaleService(deps: ControlDeps): (name: string, action: ScaleAction) => Promise<ScaleResult> {
+  return async (name, action) => {
     const service = findService(name);
     if (service === undefined) throw new UnknownService(`no service named "${name}"`);
     if (!service.controllable) throw new ReadOnlyService(`${name} is read-only: it cannot be started or stopped`);
     const before = (await deps.cluster.listReplicas()).get(name);
+    const target = action === 'stop' ? 0 : defaultReplicaCount(before?.defaultReplicasAnnotation);
     if (before?.desired !== target) {
       await deps.cluster.scale(name, target);
-      deps.logger.info({ service: name, replicas: target }, target === 0 ? 'service stopped' : 'service started');
+      deps.logger.info({ service: name, replicas: target }, action === 'stop' ? 'service stopped' : 'service started');
     }
     let after: Replicas | null = null;
     try {
-      after = (await deps.cluster.listReplicas()).get(name) ?? null;
+      after = replicasOf((await deps.cluster.listReplicas()).get(name));
     } catch {
       // scaled; only the read-back failed
     }

@@ -29,4 +29,4 @@ PR comment jobs (2026-11-28, PR #127 "fix the failing checks"): `npm`, `sed -i`,
 
 ros2-publisher local runs (2026-11-29, #137): `ci/ros2-publisher.sh test` in `ros:jazzy` as root leaves root-owned `build/` and `install/`, which break the next run. Copy the package into a fresh `/tmp/work-<ts>` for each run and pass `-e HOST_UID=$(id -u)` as the CI job does. Tests that need a non-writable folder skip as root.
 
-Security review (2026-11-29, #146): the prompt asks for the security-review skill on request/credential code, but the repo only has `.agents/skills/gha-security-review` (workflows). Do the review by hand (input validated at the edge, no secret in logs/answers/errors/files) and say so in the PR.
+Security review: the `security-review` skill is in `.claude/skills/security-review/` (seen 2026-11-29, #148; #146 had not found it). Apply it to the diff and state the result in the PR.

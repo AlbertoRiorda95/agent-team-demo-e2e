@@ -16,8 +16,8 @@ import {
   type Bus,
   type ClusterAdapter,
   type Logger,
-  type Replicas,
   type StatusHandler,
+  type Workload,
   type StoredMessage,
 } from '../src/application/ports.ts';
 
@@ -103,22 +103,23 @@ export class FakeBus implements Bus {
 /** A cluster adapter that records the scales and can fail on demand. */
 export class RecordingCluster implements ClusterAdapter {
   readonly kind = 'kubernetes' as const;
-  readonly replicas = new Map<string, Replicas>();
+  readonly replicas = new Map<string, Workload>();
   readonly scales: { name: string; replicas: number }[] = [];
   fail: string | undefined;
 
-  constructor(initial: Record<string, Replicas> = {}) {
+  constructor(initial: Record<string, Workload> = {}) {
     for (const [name, r] of Object.entries(initial)) this.replicas.set(name, r);
   }
 
-  async listReplicas(): Promise<Map<string, Replicas>> {
+  async listReplicas(): Promise<Map<string, Workload>> {
     if (this.fail !== undefined) throw new AdapterError(this.fail);
-    return new Map(this.replicas);
+    return new Map([...this.replicas].map(([name, w]) => [name, { ...w }]));
   }
-  async scale(name: string, replicas: 0 | 1): Promise<void> {
+  async scale(name: string, replicas: number): Promise<void> {
     if (this.fail !== undefined) throw new AdapterError(this.fail);
     this.scales.push({ name, replicas });
-    this.replicas.set(name, { ready: this.replicas.get(name)?.ready ?? 0, desired: replicas });
+    const before = this.replicas.get(name);
+    this.replicas.set(name, { ...before, ready: before?.ready ?? 0, desired: replicas });
   }
 }
 

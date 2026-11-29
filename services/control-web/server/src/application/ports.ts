@@ -10,6 +10,15 @@ export interface Replicas {
   desired: number;
 }
 
+/**
+ * A deployment or statefulset as the cluster adapter reads it: its replicas
+ * and the raw value of its `trajectory.local/default-replicas` annotation
+ * (undefined when absent); `defaultReplicaCount` (domain/services.ts) reads it.
+ */
+export interface Workload extends Replicas {
+  defaultReplicasAnnotation?: string;
+}
+
 /** The cluster cannot be read or changed (unreachable, forbidden, kubectl error or timeout). */
 export class AdapterError extends Error {}
 
@@ -17,9 +26,9 @@ export class AdapterError extends Error {}
 export interface ClusterAdapter {
   readonly kind: 'kubernetes' | 'fake';
   /** The replicas of every deployment and statefulset, by name. Throws AdapterError. */
-  listReplicas(): Promise<Map<string, Replicas>>;
-  /** Scales the deployment of that name. Throws AdapterError. */
-  scale(name: string, replicas: 0 | 1): Promise<void>;
+  listReplicas(): Promise<Map<string, Workload>>;
+  /** Scales the deployment of that name to `replicas` (a non-negative integer). Throws AdapterError. */
+  scale(name: string, replicas: number): Promise<void>;
 }
 
 /** Receives one message of `status.*`: its subject and its payload (binary Protobuf). */

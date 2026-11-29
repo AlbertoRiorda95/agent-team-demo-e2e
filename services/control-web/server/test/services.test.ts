@@ -280,6 +280,37 @@ describe('POST /api/services/{name}/start and /stop', () => {
     expect(cluster.scales).toHaveLength(1);
   });
 
+  it('starts a service at the default-replicas annotation of its deployment, and stops it at 0', async () => {
+    const cluster = new RecordingCluster({
+      propagator: { ready: 0, desired: 0, defaultReplicasAnnotation: '2' },
+      store: { ready: 2, desired: 2, defaultReplicasAnnotation: '2' },
+    });
+    start(cluster);
+
+    const started = await server!.app.inject({ method: 'POST', url: '/api/services/propagator/start' });
+    expect(started.statusCode).toBe(200);
+    expect(started.json()).toEqual({ name: 'propagator', replicas: { ready: 0, desired: 2 } });
+    // already at its default: nothing changes
+    await server!.app.inject({ method: 'POST', url: '/api/services/store/start' });
+    await server!.app.inject({ method: 'POST', url: '/api/services/store/stop' });
+
+    expect(cluster.scales).toEqual([
+      { name: 'propagator', replicas: 2 },
+      { name: 'store', replicas: 0 },
+    ]);
+  });
+
+  it.each(['0', '-2', '1.5', 'two', '', '101'])(
+    'starts a service at 1 when the annotation is invalid (%j)',
+    async (annotation) => {
+      const cluster = new RecordingCluster({ api: { ready: 0, desired: 0, defaultReplicasAnnotation: annotation } });
+      start(cluster);
+      const res = await server!.app.inject({ method: 'POST', url: '/api/services/api/start' });
+      expect(res.statusCode).toBe(200);
+      expect(cluster.scales).toEqual([{ name: 'api', replicas: 1 }]);
+    },
+  );
+
   it.each(['control-web', 'postgres', 'nats'])('answers 409 for the read-only %s', async (name) => {
     const cluster = new RecordingCluster();
     start(cluster);
