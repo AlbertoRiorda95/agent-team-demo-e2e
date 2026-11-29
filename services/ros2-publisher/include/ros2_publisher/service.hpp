@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <filesystem>
 #include <initializer_list>
 #include <memory>
 #include <ostream>
@@ -15,6 +16,7 @@
 #include <string_view>
 #include <utility>
 
+#include "ros2_publisher/config.hpp"
 #include "ros2_publisher/network_config.hpp"
 
 namespace ros2_publisher {
@@ -28,9 +30,12 @@ struct Config {
   std::string nats_url{default_nats_url};
   /// The ROS2 network at version 0 (`ROS_DOMAIN_ID`, `ROS_STATIC_PEERS`).
   NetworkConfig network;
+  /// The local file of the config in force (`ROS2_PUBLISHER_CONFIG_PATH`).
+  std::filesystem::path config_path{default_config_path};
 };
 
-/// Reads `NATS_URL` (unset or empty: the default) and the ROS2 network.
+/// Reads `NATS_URL` and `ROS2_PUBLISHER_CONFIG_PATH` (unset or empty: the
+/// defaults) and the ROS2 network.
 [[nodiscard]] Config config_from_env(const EnvLookup& env = process_env);
 
 /// `url` without its credentials (`nats://user:pass@host` -> `nats://***@host`),
@@ -88,9 +93,12 @@ inline constexpr std::chrono::seconds heartbeat_interval{5};
 /// Kubernetes), or "ros2-publisher" when it is unknown.
 [[nodiscard]] std::string instance_name();
 
-/// Entry point: starts the ROS2 side for `config.network` (none when no
-/// domain id is set), connects to NATS (retrying with `backoff`, a JSON
-/// error line on each failure), then until `stop` becomes true pulls the
+/// Entry point: reads the config in force from `config.config_path` (no
+/// file: the version-0 defaults of `config.network`), starts the ROS2 side
+/// for it (none when no domain id is set), connects to NATS (retrying with
+/// `backoff`, a JSON error line on each failure), publishes a `ConfigApplied`
+/// of the config in force, then until `stop` becomes true applies the
+/// `ConfigSet`s of `config.ros2-publisher.set`, pulls the
 /// `TrajectoryComputed` messages of the durable consumer, sends each on ROS2
 /// (or acks and drops it with no network, or sends a `PipelineError` and
 /// terminates an invalid one) and sends a heartbeat every

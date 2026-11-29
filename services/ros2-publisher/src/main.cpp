@@ -27,7 +27,13 @@ int main() {
     return EXIT_FAILURE;
   }
 
-  const int code = ros2_publisher::run(ros2_publisher::config_from_env(), stop_requested, std::cerr);
+  const auto config = ros2_publisher::config_from_env();
+  // The static peers in force come from the config (version 0: this value,
+  // read above). rcl reads ROS_STATIC_PEERS when the config has none: unset it
+  // so that a config with no peers means no peers. Single-threaded here.
+  unsetenv("ROS_STATIC_PEERS");  // NOLINT(concurrency-mt-unsafe): before any thread starts
+
+  const int code = ros2_publisher::run(config, stop_requested, std::cerr);
   nats_Close();
   return code;
 }

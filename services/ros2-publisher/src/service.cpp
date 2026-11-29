@@ -8,7 +8,9 @@
 #include <cstdlib>
 #include <thread>
 
+#include "nats_config.hpp"
 #include "nats_pipeline.hpp"
+#include "ros2_publisher/config.hpp"
 #include "ros2_publisher/pipeline.hpp"
 #include "ros2_publisher/ros_sink.hpp"
 
@@ -66,6 +68,9 @@ Config config_from_env(const EnvLookup& env) {
   Config config;
   if (auto url = env("NATS_URL"); url && !url->empty()) {
     config.nats_url = *url;
+  }
+  if (auto path = env("ROS2_PUBLISHER_CONFIG_PATH"); path && !path->empty()) {
+    config.config_path = *path;
   }
   config.network = read_network_config(env);
   return config;
@@ -185,10 +190,18 @@ int run(const Config& config, const std::atomic<bool>& stop, std::ostream& log,
   log_json(log, "info", "starting",
            {{"version", version()},
             {"nats_url", redact_url(config.nats_url)},
+            {"config_path", config.config_path.string()},
             {"network", describe(config.network)}});
 
+  // The config in force: the local file, else the version-0 defaults.
+  const LoadedConfig loaded = load_config_file(config.config_path, defaults_from_env(config.network));
+  if (!loaded.problem.empty()) {
+    log_json(log, "error", "config not usable: starting with the version-0 defaults",
+             {{"error", loaded.problem}});
+  }
+
   // The ROS2 side first: it keeps running whatever NATS does.
-  RosTrajectorySink sink(config.network);
+  RosTrajectorySink sink(loaded.config);
   if (!sink.problem().empty()) {
     log_json(log, "error", "ROS2 side not started", {{"error", sink.problem()}});
   } else if (!sink.network_configured()) {
@@ -212,14 +225,16 @@ int run(const Config& config, const std::atomic<bool>& stop, std::ostream& log,
   }
 
   if (!stop.load()) {
-    // Row 5 of the spec adds the config set/applied: version 0 until then.
-    constexpr std::uint64_t config_version = 0;
-    NatsPipeline pipeline(nats.native(), log, instance_name(), sink);
+    const std::string instance = instance_name();
+    NatsConfig ros2_config(nats.native(), log, instance, config.config_path, loaded, sink);
+    NatsPipeline pipeline(nats.native(), log, instance, sink);
     auto next_heartbeat = std::chrono::steady_clock::now();
     while (!stop.load()) {
+      // PERF: a config set waits for the trajectory fetch in progress (<= 1 s).
+      ros2_config.poll();
       const auto now = std::chrono::steady_clock::now();
       if (now >= next_heartbeat) {
-        pipeline.heartbeat(nats.connected(), config_version);
+        pipeline.heartbeat(nats.connected(), ros2_config.version(), ros2_config.problem());
         next_heartbeat += heartbeat_interval;
         if (next_heartbeat <= now) {
           next_heartbeat = now + heartbeat_interval;  // fell behind: no burst

@@ -48,10 +48,12 @@ gencode builds only against the protobuf runtime of exactly its version.
 
 ### Tests
 `colcon test` runs two GoogleTest binaries: `ros2_publisher_test` (the
-conversion, validation, idempotency, heartbeat, and the ROS2 sink against a
-test subscriber) and `ros2_publisher_integration_test` (the pipeline against
-a real NATS with JetStream and the streams, `NATS_TEST_URL`, and a ROS2 test
-subscriber on an isolated domain id; skipped when `NATS_TEST_URL` is unset).
+conversion, validation, idempotency, heartbeat, the config rules and local
+file, and the ROS2 sink against a test subscriber, including its topic and
+domain switches) and `ros2_publisher_integration_test` (the pipeline and the
+config set/applied against a real NATS with JetStream and the streams,
+`NATS_TEST_URL`, and a ROS2 test subscriber on an isolated domain id; skipped
+when `NATS_TEST_URL` is unset).
 By hand: `ci/nats-test.sh up`, then `ci/ros2-publisher.sh test` in
 `ros:jazzy` with `--network host -e NATS_TEST_URL=nats://127.0.0.1:4222`.
 
@@ -72,19 +74,53 @@ By hand: `ci/nats-test.sh up`, then `ci/ros2-publisher.sh test` in
   published once more (same content).
 - Heartbeat: a `ServiceStatus` every 5 s on `status.ros2-publisher` (core
   NATS): `ok` with "publishing on <topic>, <n> subscribers", or `degraded`
-  with the first of: "NATS disconnected", "consumer missing: ...", "ROS2
-  context failed to start: ...", "no ROS2 network configured", "ROS2 publish
-  failed: ..." (until a publish succeeds). `config_version` 0 until the
-  config (`config.ros2-publisher.set`, spec row 5) is implemented.
+  with the first of: "NATS disconnected", "consumer missing: ...", a config
+  problem ("config file ... is not a JSON object" and the like, "local file
+  unwritable: ...", "config answer not published: ...", an invalid
+  `ROS_DOMAIN_ID`/`ROS_STATIC_PEERS` at version 0), "ROS2 context failed to
+  start: ...", "no ROS2 network configured", "ROS2 publish failed: ..."
+  (until a publish succeeds). `config_version` is the version in force.
 - NATS down: retried with a capped exponential backoff (0.5 s to 30 s) at
   start-up, then the client reconnects on its own; the ROS2 side keeps
   running and the process never exits because of NATS.
 - Logs: one JSON line per event on stderr (`level`, `service`, `msg`, and per
-  trajectory `launch_id`, `outcome`, `samples`, `duration_ms`). The rcl logs
-  keep going to `ROS_HOME`.
-- Environment: `NATS_URL` (default `nats://localhost:4222`), `ROS_DOMAIN_ID`
-  (0–232; unset or empty: no ROS2 network), `ROS_STATIC_PEERS` (read by rcl
-  when the context starts; without a domain id it starts no network).
+  trajectory `launch_id`, `outcome`, `samples`, `duration_ms`; per config set
+  `version`, `ok`, `outcome` applied / acknowledged / rejected, `error`,
+  `config_version` in force). The rcl logs keep going to `ROS_HOME`.
+- Environment: `NATS_URL` (default `nats://localhost:4222`),
+  `ROS2_PUBLISHER_CONFIG_PATH` (default `/var/lib/ros2-publisher/config.json`,
+  must be writable), and the version-0 defaults only: `ROS_DOMAIN_ID` (0–232;
+  unset or empty: no ROS2 network), `ROS_STATIC_PEERS` (hostnames or IPv4
+  addresses separated by `;`). The process unsets `ROS_STATIC_PEERS` once
+  read, so that rcl never adds it to a config that has no peers.
+
+## The config (NATS side)
+`Ros2PublisherConfig` (`proto/README.md` > Ros2-publisher config), as the
+propagator's config:
+
+- In: a core NATS subscription per instance to `config.ros2-publisher.set`
+  (`ConfigSet`, only the sets published after start-up). Validated: `service`
+  = `ros2-publisher`, the `ros2_publisher` payload, `domain_id` 0–232 or
+  unset, 0–8 `static_peers` each a hostname or an IPv4 address,
+  `trajectory_topic` `^(/[a-z][a-z0-9_]*)+$`, at most 128 characters, no
+  `__`. Version rule: higher applied, equal re-acknowledged (ok, nothing
+  changes), lower refused with `stale version`.
+- Applying: the ROS2 side first, inside the process (NATS untouched): a new
+  topic recreates only the publisher; a new domain id or new static peers
+  start a new ROS2 context next to the old one and swap it in once it works;
+  no domain id stops the context (no ROS2 network). If the ROS2 side fails,
+  the set is refused with the reason and the previous config stays in force.
+  Then the config is written to `ROS2_PUBLISHER_CONFIG_PATH` (a temporary
+  file in the same folder, flushed, renamed); if that fails it is in force
+  anyway and the service is `degraded` until a later save works.
+- Out: a `ConfigApplied` on `config.ros2-publisher.applied` (JetStream, the
+  `CONFIG` stream) for every set, with `ok`, `error` and the config in force
+  (a refusal carries the version and config still in force); and one at
+  start-up, ok = true, of the config in force.
+- Start-up: the local file `{"config_version", "domain_id" (number or null),
+  "static_peers", "trajectory_topic"}`; no file: the version-0 defaults from
+  the environment; unreadable, corrupt or invalid: the defaults, logged, and
+  `degraded` until a valid set is applied.
 
 ## Topic and QoS
 - Topic: `trajectory_topic` of `Ros2PublisherConfig` (`proto/README.md` >

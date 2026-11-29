@@ -13,7 +13,7 @@ find_package(builtin_interfaces REQUIRED)
 find_package(ros2_publisher_msgs REQUIRED)
 # From Conan (conanfile.py), through the conan_toolchain.cmake that
 # ci/ros2-publisher.sh passes to colcon. nlohmann_json is for the config file
-# (spec row 5); found here so a broken wiring fails the build now.
+# (src/config.cpp).
 find_package(protobuf REQUIRED CONFIG)
 find_package(cnats REQUIRED CONFIG)
 find_package(nlohmann_json REQUIRED CONFIG)
@@ -31,6 +31,8 @@ target_compile_options(trajectory_proto PRIVATE -w)
 
 # The library: what the executable runs and what the tests exercise.
 add_library(${PROJECT_NAME}_core
+  src/config.cpp
+  src/nats_config.cpp
   src/nats_pipeline.cpp
   src/network_config.cpp
   src/pipeline.cpp
@@ -49,6 +51,7 @@ target_link_libraries(${PROJECT_NAME}_core PUBLIC
   ${ros2_publisher_msgs_TARGETS}
   trajectory_proto
   cnats::nats_static
+  nlohmann_json::nlohmann_json
 )
 
 add_executable(${PROJECT_NAME}_node src/main.cpp)
@@ -67,6 +70,7 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   # Unit tests, and the ROS2 sink against a test subscriber (no NATS).
   ament_add_gtest(${PROJECT_NAME}_test
+    test/config_test.cpp
     test/network_config_test.cpp
     test/pipeline_test.cpp
     test/ros_sink_test.cpp

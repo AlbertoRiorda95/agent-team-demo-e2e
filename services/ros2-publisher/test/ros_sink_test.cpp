@@ -13,27 +13,23 @@
 namespace {
 
 using namespace std::chrono_literals;
-using ros2_publisher::NetworkConfig;
+using ros2_publisher::Ros2Config;
 using ros2_publisher::RosTrajectorySink;
 
-NetworkConfig on_domain(std::size_t domain) {
-  return NetworkConfig{.domain_id = std::to_string(domain), .static_peers = std::nullopt};
+Ros2Config on_domain(std::size_t domain, std::string topic = "/trajectory") {
+  return Ros2Config{.version = 0,
+                    .domain_id = static_cast<std::uint32_t>(domain),
+                    .static_peers = {},
+                    .trajectory_topic = std::move(topic)};
 }
 
 }  // namespace
 
 TEST(RosTrajectorySink, WithNoDomainIdThereIsNoNetwork) {
-  RosTrajectorySink sink(NetworkConfig{});
+  RosTrajectorySink sink(Ros2Config{});
   EXPECT_FALSE(sink.network_configured());
   EXPECT_EQ(sink.problem(), "");
   EXPECT_EQ(sink.subscribers(), 0U);
-  EXPECT_THROW(sink.send(test_support::valid_trajectory("a")), std::runtime_error);
-}
-
-TEST(RosTrajectorySink, AnInvalidDomainIdIsAProblemAndSendThrows) {
-  RosTrajectorySink sink(NetworkConfig{.domain_id = "233", .static_peers = std::nullopt});
-  EXPECT_TRUE(sink.network_configured());
-  EXPECT_EQ(sink.problem(), "ROS2 context failed to start: ROS_DOMAIN_ID \"233\" is not a domain id (0-232)");
   EXPECT_THROW(sink.send(test_support::valid_trajectory("a")), std::runtime_error);
 }
 
@@ -69,4 +65,63 @@ TEST(RosTrajectorySink, ASubscriberOnAnotherDomainSeesNothing) {
   test_support::TrajectoryProbe elsewhere(test_support::isolated_domain(2), "/trajectory");
   sink.send(test_support::valid_trajectory("other-domain"));
   EXPECT_FALSE(elsewhere.wait_for("other-domain", 2s));
+}
+
+TEST(RosTrajectorySink, ANewTopicMovesThePublisher) {
+  const auto domain = test_support::isolated_domain(3);
+  RosTrajectorySink sink(on_domain(domain));
+  test_support::TrajectoryProbe old_topic(domain, "/trajectory");
+  test_support::TrajectoryProbe new_topic(domain, "/sink_test/moved");
+
+  EXPECT_EQ(sink.apply(on_domain(domain, "/sink_test/moved")), std::nullopt);
+  EXPECT_EQ(sink.topic(), "/sink_test/moved");
+  ASSERT_TRUE(new_topic.wait_for_publisher(10s));
+  sink.send(test_support::valid_trajectory("moved"));
+  EXPECT_TRUE(new_topic.wait_for("moved", 10s));
+  EXPECT_FALSE(old_topic.wait_for("moved", 1s));
+}
+
+TEST(RosTrajectorySink, ANewDomainRestartsTheContext) {
+  const auto first = test_support::isolated_domain(4);
+  const auto second = test_support::isolated_domain(5);
+  RosTrajectorySink sink(on_domain(first));
+  test_support::TrajectoryProbe on_first(first, "/trajectory");
+  test_support::TrajectoryProbe on_second(second, "/trajectory");
+
+  EXPECT_EQ(sink.apply(on_domain(second)), std::nullopt);
+  EXPECT_EQ(sink.problem(), "");
+  ASSERT_TRUE(on_second.wait_for_publisher(10s));
+  sink.send(test_support::valid_trajectory("second-domain"));
+  EXPECT_TRUE(on_second.wait_for("second-domain", 10s));
+  EXPECT_FALSE(on_first.wait_for("second-domain", 1s));
+}
+
+TEST(RosTrajectorySink, StaticPeersRestartTheContextAndItStillPublishes) {
+  const auto domain = test_support::isolated_domain(6);
+  RosTrajectorySink sink(on_domain(domain));
+  test_support::TrajectoryProbe probe(domain, "/trajectory");
+
+  Ros2Config with_peers = on_domain(domain);
+  with_peers.static_peers = {"127.0.0.1", "localhost"};
+  EXPECT_EQ(sink.apply(with_peers), std::nullopt);
+  ASSERT_TRUE(probe.wait_for_publisher(10s));
+  sink.send(test_support::valid_trajectory("with-peers"));
+  EXPECT_TRUE(probe.wait_for("with-peers", 10s));
+}
+
+TEST(RosTrajectorySink, NoDomainIdStopsTheContextAndADomainStartsItAgain) {
+  const auto domain = test_support::isolated_domain(7);
+  RosTrajectorySink sink(on_domain(domain));
+
+  EXPECT_EQ(sink.apply(Ros2Config{}), std::nullopt);
+  EXPECT_FALSE(sink.network_configured());
+  EXPECT_EQ(sink.subscribers(), 0U);
+  EXPECT_THROW(sink.send(test_support::valid_trajectory("none")), std::runtime_error);
+
+  test_support::TrajectoryProbe probe(domain, "/trajectory");
+  EXPECT_EQ(sink.apply(on_domain(domain)), std::nullopt);
+  EXPECT_TRUE(sink.network_configured());
+  ASSERT_TRUE(probe.wait_for_publisher(10s));
+  sink.send(test_support::valid_trajectory("back"));
+  EXPECT_TRUE(probe.wait_for("back", 10s));
 }

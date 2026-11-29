@@ -26,3 +26,5 @@ Auto-mode quirk (2026-11-28, issue #106): `npx --yes <unpinned tool>` (e.g. `@re
 The repo's `node_modules/.bin/buf` can be missing after an `npm install -w ...`: run `npm ci` at the root before `npm run build:lib` in a web server.
 
 PR comment jobs (2026-11-28, PR #127 "fix the failing checks"): `npm`, `sed -i`, `git checkout --` and `python3` heredocs were denied. Do edits with Edit/Write and `gh pr edit --body-file`, and verify through CI. In that job an empty `git commit --allow-empty` push made the CI runs `action_required` (a maintainer must approve them), and `gh run rerun` is "not accessible by integration". CI has `concurrency: ci-<ref>`, cancel-in-progress, so a manual rerun of an old run cancels the run of your new commit.
+
+ros2-publisher local runs (2026-11-29, #137): `ci/ros2-publisher.sh test` in `ros:jazzy` as root leaves root-owned `build/` and `install/`, which break the next run. Copy the package into a fresh `/tmp/work-<ts>` for each run and pass `-e HOST_UID=$(id -u)` as the CI job does. Tests that need a non-writable folder skip as root.

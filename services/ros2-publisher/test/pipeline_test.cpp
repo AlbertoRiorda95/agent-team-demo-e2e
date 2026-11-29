@@ -189,6 +189,7 @@ TEST(DegradedReason, EmptyWhenEverythingWorks) { EXPECT_EQ(ros2_publisher::degra
 TEST(DegradedReason, FollowsThePriority) {
   ros2_publisher::HealthInputs inputs{.nats_connected = false,
                                       .consumer_problem = "consumer missing: x",
+                                      .config_problem = "local file unwritable: w",
                                       .network_configured = false,
                                       .ros_problem = "ROS2 context failed to start: y",
                                       .send_problem = "ROS2 publish failed: z"};
@@ -196,6 +197,8 @@ TEST(DegradedReason, FollowsThePriority) {
   inputs.nats_connected = true;
   EXPECT_EQ(ros2_publisher::degraded_reason(inputs), "consumer missing: x");
   inputs.consumer_problem.clear();
+  EXPECT_EQ(ros2_publisher::degraded_reason(inputs), "local file unwritable: w");
+  inputs.config_problem.clear();
   EXPECT_EQ(ros2_publisher::degraded_reason(inputs), "ROS2 context failed to start: y");
   inputs.ros_problem.clear();
   EXPECT_EQ(ros2_publisher::degraded_reason(inputs), "no ROS2 network configured");
