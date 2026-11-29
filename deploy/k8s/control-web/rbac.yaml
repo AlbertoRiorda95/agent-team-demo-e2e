@@ -1,0 +1,40 @@
+# The identity of the control-web server (docs/design/kubernetes-deployment.md
+# > Data and API): it reads the workloads of its own namespace and scales the
+# deployments, nothing else. A Role, not a ClusterRole: nothing outside the
+# namespace `trajectory`; no create, delete or update of the objects
+# themselves, only of the `scale` subresource of deployments.
+# The kubectl calls of the adapter (services/control-web/server/src/adapters/kubectl-cluster.ts):
+#   kubectl get deployments,statefulsets -n trajectory -o json
+#   kubectl scale deployment/<name> --replicas=<n> -n trajectory
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: control-web
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: control-web
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    verbs: ["get", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: control-web
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: control-web
+subjects:
+  - kind: ServiceAccount
+    name: control-web
+    namespace: trajectory

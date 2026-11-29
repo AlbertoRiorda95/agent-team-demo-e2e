@@ -29,10 +29,32 @@ if [ "${#names[@]}" -eq 0 ]; then
   exit 0
 fi
 
+# A build downloads from public registries (Maven Central, npm, PyPI, Conan
+# Center), which rate-limit shared CI runners (HTTP 429). Retry the build only:
+# the layer cache keeps what already succeeded, and the scan below is the same.
+# Still failing after the last attempt: the job fails.
+build_attempts=3
+build_image() {
+  local svc="$1" attempt
+  for ((attempt = 1; attempt <= build_attempts; attempt++)); do
+    if docker build --file "services/$svc/Dockerfile" --tag "$svc:ci" .; then
+      return 0
+    fi
+    if [ "$attempt" -lt "$build_attempts" ]; then
+      echo "build-images: $svc build failed (attempt $attempt/$build_attempts), retrying in $((attempt * 45))s"
+      sleep "$((attempt * 45))"
+    fi
+  done
+  return 1
+}
+
 status=0
 for svc in "${names[@]}"; do
   echo "::group::$svc"
-  docker build --file "services/$svc/Dockerfile" --tag "$svc:ci" .
+  if ! build_image "$svc"; then
+    echo "::error::build-images: $svc image build failed after $build_attempts attempts"
+    exit 1
+  fi
   # --show-suppressed: the ignored findings stay visible in the report
   trivy image --ignorefile .trivyignore.yaml --show-suppressed \
     --format json --output "reports/trivy-image-$svc.json" "$svc:ci"

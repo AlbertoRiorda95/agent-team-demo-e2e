@@ -1,0 +1,55 @@
+# The three hosts of the minikube ingress addon (ingress-nginx, class nginx):
+# the hosts line printed by up.sh maps them to the minikube IP. Plain HTTP:
+# TLS is out of scope (docs/design/kubernetes-deployment.md).
+# Two Ingress objects because the nginx annotations apply per object: the
+# viz-web live view is SSE (GET /api/live), so no response buffering and a
+# 1 h read timeout; the api and control-web keep the controller defaults.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: viz-web
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: trajectory.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: viz-web
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: trajectory
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: api.trajectory.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  name: http
+    - host: control.trajectory.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: control-web
+                port:
+                  name: http

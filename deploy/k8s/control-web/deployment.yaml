@@ -1,8 +1,7 @@
 # control-web: the control panel and its Node server, which scales the
-# deployments of this namespace with kubectl (adapter `kubernetes`). Its own
-# ServiceAccount and Role come with the RBAC task (kubernetes-deployment spec,
-# task 6); until then it runs as the namespace's default ServiceAccount and
-# shows the adapter error for the forbidden calls.
+# deployments of this namespace with kubectl (adapter `kubernetes`), as its own
+# ServiceAccount control-web (rbac.yaml: read the workloads, scale the
+# deployments, namespace only). A forbidden call shows as the adapter error.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -19,6 +18,8 @@ spec:
       labels:
         app.kubernetes.io/name: control-web
     spec:
+      serviceAccountName: control-web
+      automountServiceAccountToken: true  # kubectl's in-cluster credentials
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000           # USER node of services/control-web/Dockerfile
