@@ -239,7 +239,13 @@ int run(const Config& config, const std::atomic<bool>& stop, std::ostream& log,
       }
       const auto until_heartbeat = std::chrono::duration_cast<std::chrono::milliseconds>(
           next_heartbeat - std::chrono::steady_clock::now());
-      pipeline.poll(std::clamp(until_heartbeat, stop_poll, max_fetch_wait));
+      const auto wait = std::clamp(until_heartbeat, stop_poll, max_fetch_wait);
+      if (propagation_config.ready()) {
+        pipeline.poll(wait);
+      } else {
+        // No launch before the start-up config is in force (read from the stream).
+        sleep_unless_stopped(wait, stop);
+      }
     }
   }
   log_json(log, "info", "stopping");

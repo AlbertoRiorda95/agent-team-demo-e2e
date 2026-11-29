@@ -113,6 +113,27 @@ ConfigDecision decide_config_set(std::string_view payload, const ConfigInForce& 
                         .error = {}};
 }
 
+ConfigDecision decide_startup_config(std::optional<std::string_view> latest_set,
+                                     const ConfigInForce& from_file) {
+  if (!latest_set.has_value()) {
+    return ConfigDecision{.kind = ConfigDecision::Kind::acknowledge,
+                          .config = from_file,
+                          .requested_version = from_file.version,
+                          .error = {}};
+  }
+  return decide_config_set(*latest_set, from_file);
+}
+
+trajectory::v1::PipelineError make_config_error(std::string_view error,
+                                                std::chrono::system_clock::time_point now) {
+  trajectory::v1::PipelineError pipeline_error;
+  pipeline_error.set_service(std::string{service_name});
+  pipeline_error.set_subject(std::string{config_set_subject});
+  pipeline_error.set_message(std::string{error});
+  stamp(pipeline_error.mutable_occurred_at(), now);
+  return pipeline_error;
+}
+
 ConfigApplied make_config_applied(std::string_view instance, const ConfigInForce& in_force, bool ok,
                                   std::string_view error,
                                   std::chrono::system_clock::time_point now) {
