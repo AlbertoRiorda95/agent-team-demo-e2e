@@ -242,6 +242,12 @@ int run(const Config& config, const std::atomic<bool>& stop, std::ostream& log,
       }
       const auto until_heartbeat = std::chrono::duration_cast<std::chrono::milliseconds>(
           next_heartbeat - std::chrono::steady_clock::now());
+      if (!ros2_config.ready()) {
+        // Config before work: no trajectory is pulled until the latest set of
+        // the stream is in force (docs/design/kubernetes-deployment.md).
+        sleep_unless_stopped(stop_poll, stop);
+        continue;
+      }
       pipeline.poll(std::clamp(until_heartbeat, stop_poll, max_fetch_wait));
     }
   }

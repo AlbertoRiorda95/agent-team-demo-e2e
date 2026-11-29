@@ -18,6 +18,7 @@
 
 #include "ros2_publisher/network_config.hpp"
 #include "trajectory/v1/config.pb.h"
+#include "trajectory/v1/service.pb.h"
 
 namespace ros2_publisher {
 
@@ -112,6 +113,13 @@ struct ConfigDecision {
                                                                 const Ros2Config& in_force, bool ok,
                                                                 std::string_view error,
                                                                 std::chrono::system_clock::time_point now);
+
+/// The `PipelineError` of a `ConfigSet` refused at start-up (the latest of
+/// the `CONFIG` stream, docs/design/kubernetes-deployment.md > Edge cases):
+/// service `ros2-publisher`, subject `config.ros2-publisher.set`, no launch,
+/// `error` as the message, stamped with `now`.
+[[nodiscard]] trajectory::v1::PipelineError make_config_error(std::string_view error,
+                                                              std::chrono::system_clock::time_point now);
 
 /// Reads the JSON file `{"config_version", "domain_id" (number or null),
 /// "static_peers", "trajectory_topic"}` at `path`. No file: `defaults` as
