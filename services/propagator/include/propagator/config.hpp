@@ -1,7 +1,8 @@
 // The config use case of the propagator (docs/design/propagation.md > User
-// flows 2 and 3, Data and API), without NATS: validate a `ConfigSet` with the
-// version rule, keep the config in force in its local JSON file (written
-// atomically) and build the `ConfigApplied` answers. The NATS adapter
+// flows 2 and 3, Data and API; docs/design/kubernetes-deployment.md > User
+// flow 5), without NATS: choose the config at start-up, validate a `ConfigSet`
+// with the version rule, keep the config in force in its local JSON file
+// (written atomically) and build the `ConfigApplied` answers. The NATS adapter
 // (nats_pipeline.hpp) only moves bytes.
 #pragma once
 
@@ -13,12 +14,14 @@
 #include <string_view>
 
 #include "trajectory/v1/config.pb.h"
+#include "trajectory/v1/service.pb.h"
 
 namespace propagator {
 
 /// Subjects of proto/README.md > NATS subjects (both on the `CONFIG` stream).
 inline constexpr std::string_view config_set_subject = "config.propagator.set";
 inline constexpr std::string_view config_applied_subject = "config.propagator.applied";
+inline constexpr std::string_view config_stream = "CONFIG";
 
 /// Where the config in force is kept when `PROPAGATOR_CONFIG_PATH` is not set.
 inline constexpr std::string_view default_config_path = "/var/lib/propagator/config.json";
@@ -62,6 +65,20 @@ struct ConfigDecision {
 /// input: that is a `reject`.
 [[nodiscard]] ConfigDecision decide_config_set(std::string_view payload,
                                                const ConfigInForce& in_force);
+
+/// The config a starting instance puts in force, before it consumes launches.
+/// `latest_set` is the latest `ConfigSet` of `config.propagator.set` in the
+/// `CONFIG` stream (its binary Protobuf), or nothing when the stream holds none.
+/// Nothing: `from_file` (the local file, or the defaults) is acknowledged. A
+/// set: the version rule of `decide_config_set` against `from_file` (higher
+/// applied, equal acknowledged, invalid or stale rejected and `from_file` kept).
+[[nodiscard]] ConfigDecision decide_startup_config(std::optional<std::string_view> latest_set,
+                                                   const ConfigInForce& from_file);
+
+/// The `PipelineError` on `pipeline.errors` for a refused `ConfigSet`: no
+/// launch id, the subject `config.propagator.set`, `error` as the message.
+[[nodiscard]] trajectory::v1::PipelineError make_config_error(
+    std::string_view error, std::chrono::system_clock::time_point now);
 
 /// The answer on `config.propagator.applied`: the config in force in the
 /// `propagator` member, `ok` and `error` as given, stamped with `now`.
