@@ -288,6 +288,16 @@ ConfigApplied make_config_applied(std::string_view instance, const Ros2Config& i
   return applied;
 }
 
+trajectory::v1::PipelineError make_config_error(std::string_view error,
+                                                std::chrono::system_clock::time_point now) {
+  trajectory::v1::PipelineError pipeline_error;
+  pipeline_error.set_service(std::string{service_name});
+  pipeline_error.set_subject(std::string{config_set_subject});
+  pipeline_error.set_message(std::string{error});
+  stamp(pipeline_error.mutable_occurred_at(), now);
+  return pipeline_error;
+}
+
 LoadedConfig load_config_file(const std::filesystem::path& path, const LoadedConfig& defaults) {
   std::error_code error;
   if (!std::filesystem::exists(path, error)) {

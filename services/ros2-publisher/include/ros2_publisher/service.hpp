@@ -96,8 +96,11 @@ inline constexpr std::chrono::seconds heartbeat_interval{5};
 /// Entry point: reads the config in force from `config.config_path` (no
 /// file: the version-0 defaults of `config.network`), starts the ROS2 side
 /// for it (none when no domain id is set), connects to NATS (retrying with
-/// `backoff`, a JSON error line on each failure), publishes a `ConfigApplied`
-/// of the config in force, then until `stop` becomes true applies the
+/// `backoff`, a JSON error line on each failure), reads the latest
+/// `ConfigSet` of the `CONFIG` stream and handles it as a live one (none: the
+/// file or the defaults stay), publishes a `ConfigApplied` of the config in
+/// force (or the refusal of that set, with a `PipelineError`), and only then,
+/// until `stop` becomes true, applies the
 /// `ConfigSet`s of `config.ros2-publisher.set`, pulls the
 /// `TrajectoryComputed` messages of the durable consumer, sends each on ROS2
 /// (or acks and drops it with no network, or sends a `PipelineError` and

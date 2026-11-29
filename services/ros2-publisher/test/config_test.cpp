@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -262,6 +263,16 @@ TEST(MakeConfigApplied, CarriesTheConfigInForce) {
   const auto no_network = ros2_publisher::make_config_applied("pod-1", Ros2Config{}, true, "", {});
   EXPECT_FALSE(no_network.ros2_publisher().has_domain_id());
   EXPECT_EQ(no_network.ros2_publisher().trajectory_topic(), "/trajectory");
+}
+
+TEST(MakeConfigError, IsAPipelineErrorOfTheConfigSubjectWithNoLaunch) {
+  const std::chrono::system_clock::time_point at{std::chrono::seconds{1'700'000'000}};
+  const auto error = ros2_publisher::make_config_error("trajectory_topic is not an absolute ROS2 name", at);
+  EXPECT_EQ(error.service(), "ros2-publisher");
+  EXPECT_EQ(error.subject(), "config.ros2-publisher.set");
+  EXPECT_EQ(error.launch_id(), "");
+  EXPECT_EQ(error.message(), "trajectory_topic is not an absolute ROS2 name");
+  EXPECT_EQ(error.occurred_at().seconds(), 1'700'000'000);
 }
 
 // --- the version-0 defaults -------------------------------------------------
