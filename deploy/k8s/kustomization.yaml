@@ -2,8 +2,8 @@
 # Render: kubectl kustomize deploy/k8s     (never applied by CI or agents)
 #
 # Not in this file, never committed: the Secrets postgres-admin,
-# store-config-key and viz-web-db, created in the namespace from the same
-# dotenv file as compose (task 6 of the spec, up.sh).
+# store-config-key and viz-web-db, created in the namespace by up.sh from the
+# same dotenv file as compose. Bring up and tear down: README.md.
 # Files from outside deploy/k8s/ are copied into generated/ by sync.sh.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
@@ -33,6 +33,8 @@ resources:
   - viz-web/service.yaml
   - control-web/deployment.yaml
   - control-web/service.yaml
+  - control-web/rbac.yaml
+  - ingress.yaml
 
 configMapGenerator:
   # nats-server settings, the same file as compose (deploy/nats/nats.conf)
