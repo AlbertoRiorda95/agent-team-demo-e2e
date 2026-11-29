@@ -7,7 +7,7 @@ metadata:
 
 In the unattended CI run, `git push` is rejected for any commit touching `.github/workflows/*`
 ("refusing to allow a GitHub App to create or update workflow ... without `workflows` permission").
-Seen on issue #64 (2026-11-21) and again on #87 (2026-11-24).
+Seen on issue #64 (2026-11-21), #87 (2026-11-24) and #134 (2026-11-29, PR #139: same pattern).
 
 Pattern that worked on #87 (PR #94): commit the workflow change as the last
 commit, try the push, and if it is rejected, run `git diff HEAD~1 HEAD -- .github > /tmp/wf.diff`
