@@ -5,7 +5,10 @@
 // `ci/nats-test.sh up`); without it the tests are skipped.
 //
 // Each test runs `propagator::run` in a thread, like the process does, and
-// talks to it only through NATS.
+// talks to it only through NATS. The `CONFIG` stream keeps the latest
+// `config.propagator.set`, which the service reads at start-up
+// (docs/design/kubernetes-deployment.md > Test seams): each test starts with
+// that subject purged.
 #include <gtest/gtest.h>
 #include <nats/nats.h>
 
@@ -142,6 +145,35 @@ class PropagatorOnNats : public ::testing::Test {
     jsCtx* js = nullptr;
     ASSERT_EQ(natsConnection_JetStream(&js, connection_.get(), nullptr), NATS_OK);
     js_.reset(js);
+    purge_config_sets();
+  }
+
+  void TearDown() override {
+    if (js_ != nullptr) {
+      purge_config_sets();
+    }
+  }
+
+  // Removes every `config.propagator.set` from the `CONFIG` stream, so that no
+  // set of an earlier test is read at start-up.
+  void purge_config_sets() {
+    jsOptions options;
+    jsOptions_Init(&options);
+    options.Stream.Purge.Subject = "config.propagator.set";
+    jsErrCode code{};
+    ASSERT_EQ(js_PurgeStream(js_.get(), "CONFIG", &options, &code), NATS_OK)
+        << "jetstream error " << static_cast<int>(code);
+  }
+
+  // Stores `set` in the `CONFIG` stream before the service starts, as a
+  // control-web Save does while the service is down.
+  void store_config(const ConfigSet& set) {
+    const std::string bytes = set.SerializeAsString();
+    jsPubAck* ack = nullptr;
+    ASSERT_EQ(js_Publish(&ack, js_.get(), "config.propagator.set", bytes.data(),
+                         static_cast<int>(bytes.size()), nullptr, nullptr),
+              NATS_OK);
+    jsPubAck_Destroy(ack);
   }
 
   Subscription subscribe(const char* subject) {
@@ -531,6 +563,87 @@ TEST_F(PropagatorOnNats, ACorruptConfigFileStartsWithTheDefaultsDegradedUntilAVa
   ASSERT_TRUE(ok.has_value()) << service.stop();
   EXPECT_EQ(ok->config_version(), 1U);
   EXPECT_EQ(ok->state(), ServiceStatus::STATE_OK) << ok->detail();
+}
+
+// docs/design/kubernetes-deployment.md > User flow 5: the latest set of the
+// stream is in force before the first launch, and wins over the local file.
+TEST_F(PropagatorOnNats, TheStreamSetIsInForceBeforeAnyLaunch) {
+  ASSERT_EQ(propagator::save_config_file(folder_.file(), {2, 30.0, 0.5}), std::nullopt);
+  store_config(config_set(8, 120.0, 0.02));
+  const std::string id = random_launch_id();
+  const std::uint64_t sequence = publish_launch(launch(id));  // waiting before start
+  ASSERT_GT(sequence, 0U);
+  const Subscription applied = subscribe("config.propagator.applied");
+  const Subscription status = subscribe("status.propagator");
+  RunningService service(url_, folder_.file());
+
+  const auto startup = next_applied(applied.get(), milliseconds{10'000});
+  ASSERT_TRUE(startup.has_value()) << service.stop();
+  EXPECT_TRUE(startup->ok()) << startup->error();
+  EXPECT_EQ(startup->config_version(), 8U);
+  EXPECT_EQ(startup->propagator().propagation_time_s(), 120.0);
+  EXPECT_EQ(startup->propagator().sample_step_s(), 0.02);
+  // Only one start-up answer.
+  EXPECT_FALSE(next_applied(applied.get(), milliseconds{1'000}).has_value());
+
+  const auto heartbeat = next_heartbeat(status.get(), milliseconds{8'000});
+  ASSERT_TRUE(heartbeat.has_value()) << service.stop();
+  EXPECT_EQ(heartbeat->config_version(), 8U);
+  EXPECT_EQ(heartbeat->state(), ServiceStatus::STATE_OK) << heartbeat->detail();
+  // The stream's set is the new local fallback.
+  EXPECT_EQ(propagator::load_config_file(folder_.file()).config,
+            (propagator::ConfigInForce{8, 120.0, 0.02}));
+
+  ASSERT_TRUE(acked_up_to(sequence, milliseconds{10'000}));
+  const std::string log = service.stop();
+  const auto config_line =
+      log.find(R"("msg":"config from the stream","version":"8","ok":"true","outcome":"applied")");
+  const auto launch_line = log.find("\"launch_id\":\"" + id + "\",\"outcome\":\"computed\"");
+  ASSERT_NE(config_line, std::string::npos) << log;
+  ASSERT_NE(launch_line, std::string::npos) << log;
+  EXPECT_LT(config_line, launch_line) << "a launch was consumed before the config\n" << log;
+}
+
+TEST_F(PropagatorOnNats, AnEmptyStreamFallsBackToTheLocalFile) {
+  ASSERT_EQ(propagator::save_config_file(folder_.file(), {4, 90.0, 0.05}), std::nullopt);
+  const Subscription applied = subscribe("config.propagator.applied");
+  RunningService service(url_, folder_.file());
+
+  const auto startup = next_applied(applied.get(), milliseconds{10'000});
+  ASSERT_TRUE(startup.has_value()) << service.stop();
+  EXPECT_TRUE(startup->ok());
+  EXPECT_EQ(startup->config_version(), 4U);
+  EXPECT_EQ(startup->propagator().propagation_time_s(), 90.0);
+  EXPECT_EQ(startup->propagator().sample_step_s(), 0.05);
+  const std::string log = service.stop();
+  EXPECT_NE(log.find("no config in the stream"), std::string::npos) << log;
+}
+
+TEST_F(PropagatorOnNats, ARefusedStreamSetKeepsTheLocalFileAndIsReported) {
+  ASSERT_EQ(propagator::save_config_file(folder_.file(), {4, 90.0, 0.05}), std::nullopt);
+  store_config(config_set(5, 3600.0, 0.001));  // over the sample cap
+  const Subscription applied = subscribe("config.propagator.applied");
+  const Subscription errors = subscribe("pipeline.errors");
+  RunningService service(url_, folder_.file());
+
+  const auto startup = next_applied(applied.get(), milliseconds{10'000});
+  ASSERT_TRUE(startup.has_value()) << service.stop();
+  EXPECT_FALSE(startup->ok());
+  EXPECT_EQ(startup->error(), "propagation_time_s / sample_step_s must be <= 100000");
+  EXPECT_EQ(startup->config_version(), 4U);
+  EXPECT_EQ(startup->propagator().propagation_time_s(), 90.0);
+  EXPECT_EQ(startup->propagator().sample_step_s(), 0.05);
+
+  PipelineError error;
+  const Message message = next_matching(errors.get(), milliseconds{5'000}, [&](natsMsg* m) {
+    return error.ParseFromString(payload_of(m)) && error.service() == "propagator" &&
+           error.subject() == "config.propagator.set";
+  });
+  ASSERT_NE(message, nullptr) << service.stop();
+  EXPECT_EQ(error.launch_id(), "");
+  EXPECT_EQ(error.message(), "propagation_time_s / sample_step_s must be <= 100000");
+  EXPECT_EQ(propagator::load_config_file(folder_.file()).config,
+            (propagator::ConfigInForce{4, 90.0, 0.05}));
 }
 
 }  // namespace
