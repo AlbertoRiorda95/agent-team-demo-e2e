@@ -1,0 +1,42 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "kind": "Deployment",
+      "metadata": {
+        "name": "propagator",
+        "namespace": "trajectory",
+        "annotations": { "trajectory.local/default-replicas": "2" }
+      },
+      "spec": { "replicas": 0 },
+      "status": {}
+    },
+    {
+      "kind": "Deployment",
+      "metadata": {
+        "name": "store",
+        "namespace": "trajectory",
+        "annotations": { "trajectory.local/default-replicas": "two" }
+      },
+      "spec": { "replicas": 0 },
+      "status": {}
+    },
+    {
+      "kind": "Deployment",
+      "metadata": { "name": "api", "namespace": "trajectory", "annotations": { "other.example/key": "3" } },
+      "spec": { "replicas": 0 },
+      "status": {}
+    },
+    {
+      "kind": "Deployment",
+      "metadata": {
+        "name": "viz-web",
+        "namespace": "trajectory",
+        "annotations": { "trajectory.local/default-replicas": 2 }
+      },
+      "spec": { "replicas": 0 },
+      "status": {}
+    }
+  ]
+}

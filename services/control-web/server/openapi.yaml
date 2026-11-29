@@ -66,13 +66,17 @@ paths:
   /api/services/{name}/start:
     post:
       operationId: startService
-      summary: Scale the service's deployment to 1
-      description: Idempotent; a service already at 1 desired replica answers 200 and nothing changes.
+      summary: Scale the service's deployment to its default replica count
+      description: >-
+        The default replica count is the deployment's `trajectory.local/default-replicas`
+        annotation (a positive integer up to 100), 1 when absent or invalid; the fake
+        adapter has no annotation, so 1. Idempotent; a service already at that desired
+        count answers 200 and nothing changes.
       parameters:
         - $ref: '#/components/parameters/ServiceName'
       responses:
         '200':
-          description: The deployment is scaled to 1 (ready may still be 0).
+          description: The deployment is scaled to its default replica count (ready may still be lower).
           content:
             application/json:
               schema:

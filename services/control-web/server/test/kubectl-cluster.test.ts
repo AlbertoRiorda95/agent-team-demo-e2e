@@ -82,6 +82,55 @@ describe('KubectlCluster', () => {
     ]);
   });
 
+  it('reads the default-replicas annotation as is, and leaves it out when absent or not a string', async () => {
+    process.env.FAKE_KUBECTL_OUTPUT = join(FIXTURES, 'kubectl-get-annotated.json');
+    const replicas = await cluster().listReplicas();
+
+    expect(Object.fromEntries(replicas)).toEqual({
+      propagator: { ready: 0, desired: 0, defaultReplicasAnnotation: '2' },
+      store: { ready: 0, desired: 0, defaultReplicasAnnotation: 'two' },
+      api: { ready: 0, desired: 0 },
+      'viz-web': { ready: 0, desired: 0 },
+    });
+  });
+
+  it('scales a deployment to any non-negative count, and refuses an invalid one without running kubectl', async () => {
+    await cluster().scale('propagator', 2);
+    await expect(cluster().scale('propagator', -1)).rejects.toThrow(new AdapterError('invalid replica count'));
+    await expect(cluster().scale('propagator', 1.5)).rejects.toThrow(new AdapterError('invalid replica count'));
+
+    expect(calls()).toEqual(['[scale][deployment/propagator][--replicas=2][-n][trajectory]']);
+  });
+
+  it('starts each deployment at its default-replicas annotation, 1 when absent or invalid', async () => {
+    process.env.FAKE_KUBECTL_OUTPUT = join(FIXTURES, 'kubectl-get-annotated.json');
+    const server = createServer({
+      createBus: () => new FakeBus(),
+      createCluster: (l) => new KubectlCluster({ namespace: 'trajectory', logger: l }),
+      version: '0.0.0-test',
+      heartbeatIntervalMs: 3_600_000,
+    });
+    try {
+      for (const name of ['propagator', 'store', 'api', 'viz-web']) {
+        const res = await server.app.inject({ method: 'POST', url: `/api/services/${name}/start` });
+        expect(res.statusCode).toBe(200);
+        // the annotation never reaches the page
+        expect(res.json()).toEqual({ name, replicas: { ready: 0, desired: 0 } });
+      }
+      expect(calls().filter((c) => c.startsWith('[scale]'))).toEqual([
+        '[scale][deployment/propagator][--replicas=2][-n][trajectory]',
+        '[scale][deployment/store][--replicas=1][-n][trajectory]',
+        '[scale][deployment/api][--replicas=1][-n][trajectory]',
+        '[scale][deployment/viz-web][--replicas=1][-n][trajectory]',
+      ]);
+
+      const list = await server.app.inject({ method: 'GET', url: '/api/services' });
+      expect(list.body).not.toContain('defaultReplicas');
+    } finally {
+      await server.close();
+    }
+  });
+
   it('turns a non-zero exit into an AdapterError without kubectl stderr, and logs stderr', async () => {
     process.env.FAKE_KUBECTL_MODE = 'fail';
     const error = await cluster()

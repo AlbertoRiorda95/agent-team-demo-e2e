@@ -48,7 +48,7 @@ export function createServer(options: ServerOptions): Server {
     uiDir: options.uiDir,
     services: {
       list: () => listServices({ board, cluster, bus, clock: options.clock })(),
-      scale: (name, replicas) => scaleService({ cluster, logger: app.log })(name, replicas),
+      scale: (name, action) => scaleService({ cluster, logger: app.log })(name, action),
     },
     config: {
       get: (service) => getConfig(configDeps())(service),
