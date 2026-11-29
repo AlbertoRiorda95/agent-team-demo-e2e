@@ -9,6 +9,7 @@ import {
 } from './api/services';
 import AppHeader from './components/AppHeader.vue';
 import ConfirmDialog from './components/ConfirmDialog.vue';
+import ConfigCard from './components/ConfigCard.vue';
 import ServicesTable, { type Pending } from './components/ServicesTable.vue';
 
 const REFRESH_MS = 5000;
@@ -25,6 +26,11 @@ const submitting = ref(false);
 const dialogError = ref<string | null>(null);
 let opener: HTMLElement | null = null;
 let timer: ReturnType<typeof setInterval> | undefined;
+
+const CONFIG_SERVICES = ['propagator', 'store', 'ros2-publisher'] as const;
+function readyOf(name: string): number | null {
+  return status.value?.services.find((s) => s.name === name)?.replicas?.ready ?? null;
+}
 
 const adapterFailed = computed(() => status.value?.adapter_error != null);
 const bannerText = computed(() => {
@@ -135,6 +141,22 @@ onBeforeUnmount(() => clearInterval(timer));
       @stop="(n) => ask(n, 'stop')"
       @retry="retry"
     />
+    <section
+      class="configs"
+      aria-labelledby="configs-title"
+    >
+      <h2 id="configs-title">
+        Config
+      </h2>
+      <div class="grid">
+        <ConfigCard
+          v-for="svc in CONFIG_SERVICES"
+          :key="svc"
+          :service="svc"
+          :ready="readyOf(svc)"
+        />
+      </div>
+    </section>
     <ConfirmDialog
       v-if="confirming"
       :title="confirming.action === 'stop' ? `Stop ${confirming.name}?` : `Start ${confirming.name}?`"
@@ -163,6 +185,27 @@ onBeforeUnmount(() => clearInterval(timer));
 <style scoped>
 .page {
   padding: var(--space-5) var(--space-4);
+}
+
+.configs {
+  margin-top: var(--space-5);
+}
+
+.configs h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-body);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+@media (min-width: 1100px) {
+  .grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 
 .banner {
