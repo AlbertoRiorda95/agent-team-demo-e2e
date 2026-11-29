@@ -148,7 +148,7 @@ No contract change. Breaking for existing clients: no.
 | # | Role | Task | Depends on | Issue |
 |---|---|---|---|---|
 | 1 | team | [repo] Verification document in `docs/verification/`: README with the traceability table, the known limits and the gaps; chapters for compose (setup, launch, propagation, storage, ros2, viewer, control, non-functional); a compose run record; the `docs/verification/ → team` routing line in `AGENTS.md` | — | - |
-| 2 | team | [repo] Kubernetes chapter of the verification document (replicas, config at start-up, RBAC, Secrets, ingress, 2 s latency) and a minikube run record of every chapter | 1; kubernetes-deployment#1, #2, #3, #4, #6 | - |
+| 2 | team | [repo] Kubernetes chapter of the verification document (replicas, config at start-up, RBAC, Secrets, ingress, 2 s latency) and a minikube run record of every chapter | 1, kubernetes-deployment#1, kubernetes-deployment#2, kubernetes-deployment#3, kubernetes-deployment#4, kubernetes-deployment#6 | - |
 
 ## Readiness checklist
 - [x] goal, users and out of scope agreed

@@ -189,7 +189,7 @@ Breaking for existing clients: no.
 | 1 | backend | [propagator] At start-up read the latest `config.propagator.set` of `CONFIG` and apply it before consuming launches; local file only when the stream has none | — | - |
 | 2 | backend | [store] At start-up read the latest `config.store.set` of `CONFIG` (sealed credentials) and apply it before consuming; then the local file, then `DATABASE_USER`/`DATABASE_PASSWORD` | — | - |
 | 3 | backend | [ros2-publisher] At start-up read the latest `config.ros2-publisher.set` of `CONFIG` and apply it before consuming; local file only when the stream has none | — | - |
-| 4 | backend | [control-web] Start scales to the deployment's `trajectory.local/default-replicas` annotation (1 when absent or invalid); the adapter's `scale` takes that count instead of `0\|1` | — | - |
+| 4 | backend | [control-web] Start scales to the deployment's `trajectory.local/default-replicas` annotation (1 when absent or invalid); the adapter's `scale` takes that count instead of only 0 or 1 | — | - |
 | 5 | devops | [repo] `deploy/k8s/` Kustomize base: namespace, NATS and PostgreSQL StatefulSets, `nats-init` and `db-init` Jobs, the six Deployments and Services with replicas, probes, resources, security context, ConfigMaps | — | - |
 | 6 | devops | [repo] RBAC of control-web, Ingress, Secrets from `.env`, `deploy/k8s/up.sh` and `down.sh`, the minikube section of `deploy/k8s/README.md` | 5 | - |
 | 7 | devops | [repo] CI job: `kustomize build deploy/k8s` and schema validation | 5, 6 | - |
