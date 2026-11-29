@@ -18,6 +18,8 @@ public final class Subjects {
   public static final String CONFIG_SET = "config." + SERVICE + ".set";
   /** Output: {@code trajectory.v1.ConfigApplied} (the {@code CONFIG} stream keeps the latest). */
   public static final String CONFIG_APPLIED = "config." + SERVICE + ".applied";
+  /** The stream of {@code config.>}: the latest message of each subject. */
+  public static final String CONFIG_STREAM = "CONFIG";
   /** The stream of {@code trajectories.>}. */
   public static final String TRAJECTORIES_STREAM = "TRAJECTORIES";
   /** The durable pull consumer, shared by the replicas. */

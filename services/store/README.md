@@ -6,9 +6,9 @@ Consumes the computed trajectories from NATS and keeps them in PostgreSQL
 
 At start-up it reads its local config file, applies the migrations of the
 table prefix in force, connects to NATS, starts the `status.store` heartbeat,
-subscribes to `config.store.set`, publishes a `ConfigApplied` of the config in
-force and creates the durable consumer `store`; then it pulls the trajectories
-one at a time.
+subscribes to `config.store.set`, applies the latest `config.store.set` of the
+`CONFIG` stream (see Config > At start-up) and creates the durable consumer
+`store`; then it pulls the trajectories one at a time.
 
 ## What it does with a message
 Durable pull consumer `store` on the stream `TRAJECTORIES`, filter
@@ -51,6 +51,22 @@ change). A new prefix gets its own tables and Flyway history; the old tables
 are kept as they are. A trajectory being written finishes with the config it
 started with. One JSON log line per set: `config_version`, `ok`,
 `table_prefix`, `changed`, `error`.
+
+### At start-up
+The `CONFIG` stream is the config source; the local file is the fallback.
+Before any trajectory, each instance reads the latest `config.store.set` of
+`CONFIG` (live sets wait until it is handled) and handles it as a live set,
+starting from the config of the local file (or the defaults):
+| Stream | Config in force | Answer |
+|---|---|---|
+| No `config.store.set` | the local file, else the defaults | ok = true, its version |
+| A set (higher version: applied and saved to the file; same version: nothing changes) | the set | ok = true, its version |
+| A set refused (table above, `stale version` too) | the local file, else the defaults | ok = false with the error, the version in force; and a `PipelineError` (subject `config.store.set`, no `launch_id`) |
+
+The credentials come from the sealed bytes of the stream's set, else from the
+sealed bytes of the local file, else from `DATABASE_USER`/`DATABASE_PASSWORD`
+(a prefix-only set keeps the ones in force). An error reading the stream
+(stream missing, NATS timeout) is logged `degraded` and retried with the backoff.
 
 Local file at `STORE_CONFIG_PATH`: JSON `{"config_version", "table_prefix",
 "db_credentials_sealed"}` (base64, absent for the environment credentials),
