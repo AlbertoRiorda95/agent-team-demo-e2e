@@ -6,7 +6,8 @@
 # apps are npm workspaces of the root package.json, and the services will
 # need proto/); each one has its own services/<name>/Dockerfile.dockerignore.
 # Reports: reports/trivy-image-<name>.json. Fails when an image has a finding
-# of severity TRIVY_FAIL_SEVERITY (ci/scanners.env).
+# of severity TRIVY_FAIL_SEVERITY (ci/scanners.env). Ignore rules, approved
+# in a PR and with an expiry: .trivyignore.yaml.
 # Usage: ci/build-images.sh [name...]   (default: every service)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -32,8 +33,11 @@ status=0
 for svc in "${names[@]}"; do
   echo "::group::$svc"
   docker build --file "services/$svc/Dockerfile" --tag "$svc:ci" .
-  trivy image --format json --output "reports/trivy-image-$svc.json" "$svc:ci"
-  trivy image --severity "$TRIVY_FAIL_SEVERITY" --exit-code 1 "$svc:ci" || status=1
+  # --show-suppressed: the ignored findings stay visible in the report
+  trivy image --ignorefile .trivyignore.yaml --show-suppressed \
+    --format json --output "reports/trivy-image-$svc.json" "$svc:ci"
+  trivy image --ignorefile .trivyignore.yaml --show-suppressed \
+    --severity "$TRIVY_FAIL_SEVERITY" --exit-code 1 "$svc:ci" || status=1
   echo "::endgroup::"
 done
 exit "$status"

@@ -1,0 +1,40 @@
+# .trivyignore.yaml: trivy ignore rules for the image scan (ci/build-images.sh
+# passes it with --ignorefile). The severity threshold stays in
+# ci/scanners.env (TRIVY_FAIL_SEVERITY); do not change it here.
+#
+# Every rule needs: the advisory, the narrowest path and package match (no
+# wildcards), the reason, who approved it, and an expiry date (expired_at: trivy
+# reports the finding again from that day). Remove the rule on or before the
+# expiry date, or when the cause is fixed, whichever comes first.
+#
+# kubectl v1.37.3 (upstream binary, sha256-pinned in services/control-web/Dockerfile)
+# is built with golang.org/x/net v0.57.0 and golang.org/x/text v0.40.0.
+# Reason: the binary is shipped but unused in M4 (compose and CI run the `fake`
+# control-web adapter). In M6 it only talks to the trusted in-cluster API
+# server; the x/net HTML parser is not on that path. No kubectl release is
+# clean (v1.36.7 and v1.35.11 have one more HIGH), see PR #129.
+# Approved by @AlbertoRiorda95 in PR #129 (option a), 2026-11-28.
+# EXPIRES 2027-01-28: then bump kubectl to a release built with x/net >= 0.62.0
+# and x/text >= 0.41.0 and delete these rules; if there is none, ask again in a PR.
+vulnerabilities:
+  - id: CVE-2026-78661
+    paths:
+      - usr/local/bin/kubectl
+    purls:
+      - pkg:golang/golang.org/x/net@v0.57.0
+    statement: kubectl unused in M4 (fake adapter); M6 talks only to the in-cluster API server, x/net HTML parser not on that path. PR #129.
+    expired_at: 2027-01-28
+  - id: CVE-2026-78669
+    paths:
+      - usr/local/bin/kubectl
+    purls:
+      - pkg:golang/golang.org/x/net@v0.57.0
+    statement: kubectl unused in M4 (fake adapter); M6 talks only to the trusted in-cluster API server. PR #129.
+    expired_at: 2027-01-28
+  - id: CVE-2026-56851
+    paths:
+      - usr/local/bin/kubectl
+    purls:
+      - pkg:golang/golang.org/x/text@v0.40.0
+    statement: kubectl unused in M4 (fake adapter); M6 talks only to the in-cluster API server. PR #129.
+    expired_at: 2027-01-28
