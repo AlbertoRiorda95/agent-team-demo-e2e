@@ -103,7 +103,7 @@ test('Retry reloads the table after an error', async ({ page }) => {
   let calls = 0;
   await page.route('**/api/services', r => (++calls === 1 ? r.fulfill(problem(500, 'The server failed')) : r.fulfill({ json: statusBody() })));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Retry' }).click();
+  await page.getByRole('region', { name: 'Services' }).getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByRole('row')).toHaveCount(9);
 });
 
