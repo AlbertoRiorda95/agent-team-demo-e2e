@@ -9,3 +9,5 @@ C++ gencode from `buf.build/protocolbuffers/cpp:vX` has `#if PROTOBUF_VERSION !=
 
 **Why:** the spec and proto/README say v33.1 for every language; following that literally does not build.
 **How to apply:** when bumping protobuf for C++ (propagator, ros2-publisher), pick a version present in ConanCenter (`conan list "protobuf/*" -r conancenter`) and regenerate with `services/propagator/scripts/generate-proto.sh`. Every proto change on main also needs that script (the committed code goes stale, like api's). See [[ci-runner-env]].
+
+ros2-publisher (2026-11-29, issue #135) has its own copy: `services/ros2-publisher/buf.gen.yaml` + `scripts/generate-proto.sh [--check]`, same v33.5. The propagator's committed gencode was stale then (no `Ros2PublisherConfig`). Verify ros2-publisher with `docker run --network host -v $PWD:/ws -w /ws ros:jazzy@<digest> ci/ros2-publisher.sh test` (~9 min with the Conan builds); `docker build -f services/ros2-publisher/Dockerfile .` checks the image.

@@ -27,6 +27,25 @@ source install/setup.bash
 ros2 interface show ros2_publisher_msgs/msg/Trajectory
 ```
 
+### Non-ROS dependencies and generated code
+The node also needs `cnats` 3.14.0, `protobuf` 6.33.5 and `nlohmann_json`
+3.12.0, from ConanCenter (`conanfile.py`, the propagator's versions).
+`ci/ros2-publisher.sh build|test` (CI job and Dockerfile) runs `conan install`
+and passes its `conan_toolchain.cmake` to the `ros2_publisher` package only;
+by hand, run that script in `ros:jazzy` (see its header).
+
+The C++ code of `trajectory.v1` is generated from `proto/` and committed
+under `src/gen/trajectory/`, so the build needs neither buf nor the network.
+After a change in `proto/`, from the repository root after `npm ci`:
+
+```sh
+services/ros2-publisher/scripts/generate-proto.sh          # rewrite src/gen/trajectory/
+services/ros2-publisher/scripts/generate-proto.sh --check  # fail when it is stale
+```
+
+The plugin is `buf.build/protocolbuffers/cpp:v33.5` (`buf.gen.yaml`): C++
+gencode builds only against the protobuf runtime of exactly its version.
+
 ## Topic and QoS
 - Topic: `trajectory_topic` of `Ros2PublisherConfig` (`proto/README.md` >
   Ros2-publisher config), default `/trajectory`.
