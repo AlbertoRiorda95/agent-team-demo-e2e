@@ -1,0 +1,88 @@
+# control-web: the control panel and its Node server, which scales the
+# deployments of this namespace with kubectl (adapter `kubernetes`). Its own
+# ServiceAccount and Role come with the RBAC task (kubernetes-deployment spec,
+# task 6); until then it runs as the namespace's default ServiceAccount and
+# shows the adapter error for the forbidden calls.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: control-web
+  annotations:
+    trajectory.local/default-replicas: "1"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: control-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: control-web
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000           # USER node of services/control-web/Dockerfile
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: control-web
+          image: trajectory/control-web:dev
+          imagePullPolicy: Never  # built into minikube by up.sh, no registry
+          ports:
+            - name: http
+              containerPort: 5174
+          env:
+            - name: CONTROL_WEB_PORT
+              value: "5174"
+            - name: NATS_URL
+              value: nats://nats:4222
+            - name: CONTROL_WEB_ADAPTER
+              value: kubernetes
+            - name: KUBE_NAMESPACE
+              value: trajectory
+            # the same key as store: control-web seals the DB credentials of a store config set
+            - name: STORE_CONFIG_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: store-config-key
+                  key: STORE_CONFIG_KEY
+                  optional: true
+          # /healthz checks the process only (not NATS, not the cluster adapter)
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: kube-cache
+              mountPath: /home/node/.kube  # kubectl's discovery cache
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: kube-cache
+          emptyDir:
+            sizeLimit: 64Mi

@@ -1,0 +1,59 @@
+# Creates the JetStream streams of proto/nats/streams/ (the compose nats-init
+# service), then completes; it waits for NATS itself. Idempotent.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nats-init
+spec:
+  backoffLimit: 4
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nats-init
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000           # the nonroot user of nats-box
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nats-init
+          image: natsio/nats-box:0.20.2-nonroot@sha256:d00bffed51ea1a29e58852698bde37020d306af55585882f88dbcf09dd86f5fe  # nats CLI 0.5.1, as compose
+          command: ["/bin/sh", "/scripts/nats-init.sh"]
+          env:
+            - name: NATS_URL
+              value: nats://nats:4222
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: streams
+              mountPath: /streams
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: scripts
+          configMap:
+            name: nats-init-script
+        - name: streams
+          configMap:
+            name: nats-streams
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
