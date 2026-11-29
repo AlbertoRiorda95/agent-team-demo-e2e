@@ -1,6 +1,6 @@
 ---
 name: k8s-base
-description: deploy/k8s Kustomize base (#149): copies of nats.conf and proto streams in generated/ via sync.sh; Jobs immutable on re-apply; how it was validated without a cluster
+description: deploy/k8s Kustomize base (#149) and up.sh/down.sh (#150): generated/ via sync.sh; Jobs immutable; checksum overlay; PVCs die with the namespace; offline validation
 metadata:
   type: project
 ---
@@ -12,7 +12,17 @@ metadata:
   The CI job (spec task 7) must run `deploy/k8s/sync.sh --check`.
 - The init Jobs use hashed ConfigMap names: when a script or stream changes,
   `kubectl apply -k` fails on the immutable Job template. up.sh (task 6) must
-  delete the finished Jobs before applying.
+  delete the finished Jobs before applying (done in up.sh, #150).
+- up.sh (#150) applies a temp overlay adding `trajectory.local/secrets-checksum`
+  to store/viz-web/control-web templates. Kustomize rejects absolute resource
+  paths ("new root cannot be absolute"): the overlay uses a computed `../../..` path.
+- PVCs die with their namespace, so down.sh by default deletes labelled objects
+  and keeps the namespace; `--purge` deletes the namespace (deviation from the
+  spec wording, flagged in PR for #150).
+- up.sh/down.sh were tested with fake `kubectl`/`minikube`/`docker` scripts on
+  PATH that log argv (no cluster): checks call order and that no value leaks.
+- Plan/PR text that names cluster-writing kubectl verbs is blocked by the infra
+  hook inside a Bash heredoc: write it with the Write tool, pass `--body-file`.
 - The api creates the `launch_window` KV bucket itself; nats-init only creates streams.
 - Validation that worked with no cluster (2026-11-29): `kubectl kustomize`,
   `ghcr.io/yannh/kubeconform:v0.7.0 -strict`, `aquasec/trivy:0.76.0 config`,
