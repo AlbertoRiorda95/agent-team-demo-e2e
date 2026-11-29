@@ -10,11 +10,15 @@ import {
 } from '@albertoriorda95/trajectory-proto';
 import {
   AdapterError,
+  BusUnavailable,
+  VersionConflict,
+  type AppliedHandler,
   type Bus,
   type ClusterAdapter,
   type Logger,
   type Replicas,
   type StatusHandler,
+  type StoredMessage,
 } from '../src/application/ports.ts';
 
 export const silentLogger: Logger = { info: () => {}, warn: () => {}, error: () => {} };
@@ -47,6 +51,46 @@ export class FakeBus implements Bus {
   }
   async close(): Promise<void> {
     this.closed = true;
+  }
+
+  // the CONFIG stream, in memory: the latest message per subject
+  readonly config = new Map<string, StoredMessage>();
+  readonly sent: { subject: string; data: Uint8Array }[] = [];
+  readonly #appliedHandlers = new Set<AppliedHandler>();
+  #seq = 0;
+  /** Makes the CONFIG stream fail (as a missing stream would). */
+  failConfig = false;
+  /** Called after each ConfigSet is stored: the scripted service. */
+  onSet: ((subject: string, data: Uint8Array) => void) | undefined;
+
+  async lastMessage(subject: string): Promise<StoredMessage | undefined> {
+    if (!this.connected || this.failConfig) throw new BusUnavailable('the CONFIG stream is not there');
+    return this.config.get(subject);
+  }
+  async publishExpecting(subject: string, data: Uint8Array, lastSubjectSequence: number): Promise<void> {
+    if (!this.connected || this.failConfig) throw new BusUnavailable('the CONFIG stream is not there');
+    if ((this.config.get(subject)?.seq ?? 0) !== lastSubjectSequence) throw new VersionConflict('wrong last sequence');
+    this.store(subject, data);
+    this.sent.push({ subject, data });
+    this.onSet?.(subject, data);
+  }
+  onApplied(handler: AppliedHandler): () => void {
+    this.#appliedHandlers.add(handler);
+    return () => {
+      this.#appliedHandlers.delete(handler);
+    };
+  }
+
+  /** Puts a message on the in-memory CONFIG stream, as another publisher would. */
+  store(subject: string, data: Uint8Array): void {
+    this.#seq += 1;
+    this.config.set(subject, { seq: this.#seq, data });
+  }
+
+  /** A service's ConfigApplied: stored on CONFIG and delivered to the subscription. */
+  deliverApplied(subject: string, data: Uint8Array): void {
+    this.store(subject, data);
+    for (const handler of this.#appliedHandlers) handler(subject, data);
   }
 
   /** Delivers one message of `status.*` as the subscription would. */

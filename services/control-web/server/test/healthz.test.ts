@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.ts';
@@ -78,6 +79,7 @@ describe('loadConfig', () => {
       natsUrl: undefined,
       adapter: 'fake',
       kubeNamespace: undefined,
+      storeConfigKey: undefined,
     });
   });
 
@@ -104,4 +106,21 @@ describe('loadConfig', () => {
   it.each([undefined, '', 'Bad_Name', '-x', 'a;rm'])('rejects KUBE_NAMESPACE=%s with the kubernetes adapter', (ns) => {
     expect(() => loadConfig({ CONTROL_WEB_ADAPTER: 'kubernetes', KUBE_NAMESPACE: ns })).toThrow(/KUBE_NAMESPACE/);
   });
+
+  it('reads STORE_CONFIG_KEY as 32 bytes', () => {
+    const key = randomBytes(32);
+    expect(Buffer.from(loadConfig({ STORE_CONFIG_KEY: key.toString('base64') }).storeConfigKey!)).toEqual(key);
+  });
+
+  it.each(['not base64!', randomBytes(16).toString('base64'), randomBytes(33).toString('base64')])(
+    'rejects a STORE_CONFIG_KEY that is not 32 bytes, without its value in the message',
+    (value) => {
+      expect(() => loadConfig({ STORE_CONFIG_KEY: value })).toThrow(/STORE_CONFIG_KEY must be the base64 of 32 bytes/);
+      try {
+        loadConfig({ STORE_CONFIG_KEY: value });
+      } catch (error) {
+        expect((error as Error).message).not.toContain(value);
+      }
+    },
+  );
 });

@@ -3,6 +3,7 @@
 // structured JSON lines (pino).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { AesGcmSealer } from './adapters/aes-gcm-sealer.ts';
 import { FakeCluster } from './adapters/fake-cluster.ts';
 import { KubectlCluster } from './adapters/kubectl-cluster.ts';
 import { NatsBus } from './adapters/nats-bus.ts';
@@ -19,13 +20,14 @@ try {
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
   version: string;
 };
-const { adapter, kubeNamespace, natsUrl } = config;
+const { adapter, kubeNamespace, natsUrl, storeConfigKey } = config;
 
 const server = createServer({
   logger: { level: process.env.LOG_LEVEL ?? 'info' },
   version,
   // the UI built by `npm run build -w @agent-team-demo-e2e/control-web`
   uiDir: fileURLToPath(new URL('../../dist/', import.meta.url)),
+  sealer: storeConfigKey === undefined ? undefined : new AesGcmSealer(storeConfigKey),
   createBus: (logger) => (natsUrl === undefined ? undefined : new NatsBus({ url: natsUrl, logger })),
   createCluster: (logger) =>
     adapter === 'kubernetes' ? new KubectlCluster({ namespace: kubeNamespace!, logger }) : new FakeCluster(),

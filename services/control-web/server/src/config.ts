@@ -10,10 +10,14 @@ export interface ServerConfig {
   adapter: AdapterKind;
   /** KUBE_NAMESPACE, required with the `kubernetes` adapter. */
   kubeNamespace: string | undefined;
+  /** STORE_CONFIG_KEY decoded (32 bytes); undefined when unset. Never logged. */
+  storeConfigKey: Uint8Array | undefined;
 }
 
 const DEFAULT_PORT = 5174;
 // a Kubernetes namespace is a DNS label (RFC 1123)
+// the base64 of 32 bytes: 43 characters and one padding '='
+const KEY_BASE64 = /^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/;
 const NAMESPACE = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -35,6 +39,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       throw new Error(`KUBE_NAMESPACE must be a Kubernetes namespace name, got "${kubeNamespace}"`);
     }
   }
+  // the message never holds the value
+  const rawKey = env.STORE_CONFIG_KEY?.trim() || undefined;
+  if (rawKey !== undefined && !KEY_BASE64.test(rawKey)) {
+    throw new Error('STORE_CONFIG_KEY must be the base64 of 32 bytes (openssl rand -base64 32)');
+  }
+  const storeConfigKey = rawKey === undefined ? undefined : new Uint8Array(Buffer.from(rawKey, 'base64'));
   // all interfaces: the server runs in a container
-  return { host: '0.0.0.0', port, natsUrl, adapter: rawAdapter, kubeNamespace };
+  return { host: '0.0.0.0', port, natsUrl, adapter: rawAdapter, kubeNamespace, storeConfigKey };
 }
