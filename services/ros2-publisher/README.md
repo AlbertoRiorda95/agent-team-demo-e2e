@@ -46,6 +46,46 @@ services/ros2-publisher/scripts/generate-proto.sh --check  # fail when it is sta
 The plugin is `buf.build/protocolbuffers/cpp:v33.5` (`buf.gen.yaml`): C++
 gencode builds only against the protobuf runtime of exactly its version.
 
+### Tests
+`colcon test` runs two GoogleTest binaries: `ros2_publisher_test` (the
+conversion, validation, idempotency, heartbeat, and the ROS2 sink against a
+test subscriber) and `ros2_publisher_integration_test` (the pipeline against
+a real NATS with JetStream and the streams, `NATS_TEST_URL`, and a ROS2 test
+subscriber on an isolated domain id; skipped when `NATS_TEST_URL` is unset).
+By hand: `ci/nats-test.sh up`, then `ci/ros2-publisher.sh test` in
+`ros:jazzy` with `--network host -e NATS_TEST_URL=nats://127.0.0.1:4222`.
+
+## The pipeline (NATS side)
+- In: durable pull consumer `ros2-publisher` on the stream `TRAJECTORIES`,
+  filter `trajectories.computed`, explicit ack, ack wait 30 s, shared by
+  replicas. One `TrajectoryComputed` at a time:
+
+  | Input | What happens | Ack | Log `outcome` |
+  |---|---|---|---|
+  | valid, new launch_id | published on the topic | ack | `published` |
+  | valid, one of the last 256 published launch_ids | nothing published (idempotent) | ack | `duplicate` |
+  | valid, no ROS2 network | dropped, no `PipelineError` | ack | `no network` |
+  | does not decode, empty `launch_id`, an enum at `*_UNSPECIFIED` (or unknown), no samples | `PipelineError` on `pipeline.errors` (service `ros2-publisher`, subject `trajectories.computed`), nothing published | term | `rejected` |
+  | the ROS2 publish throws (or the context did not start) | redelivered after 5 s, `degraded` | nak with delay | `retry` |
+
+  The idempotency set is in memory: after a restart a redelivery is
+  published once more (same content).
+- Heartbeat: a `ServiceStatus` every 5 s on `status.ros2-publisher` (core
+  NATS): `ok` with "publishing on <topic>, <n> subscribers", or `degraded`
+  with the first of: "NATS disconnected", "consumer missing: ...", "ROS2
+  context failed to start: ...", "no ROS2 network configured", "ROS2 publish
+  failed: ..." (until a publish succeeds). `config_version` 0 until the
+  config (`config.ros2-publisher.set`, spec row 5) is implemented.
+- NATS down: retried with a capped exponential backoff (0.5 s to 30 s) at
+  start-up, then the client reconnects on its own; the ROS2 side keeps
+  running and the process never exits because of NATS.
+- Logs: one JSON line per event on stderr (`level`, `service`, `msg`, and per
+  trajectory `launch_id`, `outcome`, `samples`, `duration_ms`). The rcl logs
+  keep going to `ROS_HOME`.
+- Environment: `NATS_URL` (default `nats://localhost:4222`), `ROS_DOMAIN_ID`
+  (0–232; unset or empty: no ROS2 network), `ROS_STATIC_PEERS` (read by rcl
+  when the context starts; without a domain id it starts no network).
+
 ## Topic and QoS
 - Topic: `trajectory_topic` of `Ros2PublisherConfig` (`proto/README.md` >
   Ros2-publisher config), default `/trajectory`.

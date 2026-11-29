@@ -3,7 +3,7 @@
 <package format="3">
   <name>ros2_publisher</name>
   <version>0.0.0</version>
-  <description>Publishes the predicted trajectories from NATS to ROS2 (foundations skeleton: the node starts and reports its ROS2 network configuration).</description>
+  <description>Publishes the predicted trajectories from NATS (trajectories.computed) to ROS2 (ros2_publisher_msgs/msg/Trajectory).</description>
   <maintainer email="noreply@example.com">agent-team-demo-e2e</maintainer>
   <license>UNLICENSED</license>
 
