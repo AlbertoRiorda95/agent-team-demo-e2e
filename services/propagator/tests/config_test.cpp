@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <random>
 #include <string>
 
@@ -149,6 +150,55 @@ TEST(DecideConfigSet, RejectsBytesThatDoNotDecode) {
   EXPECT_EQ(decision.kind, ConfigDecision::Kind::reject);
   EXPECT_EQ(decision.config, in_force_v5);
   EXPECT_EQ(decision.error, "the message is not a trajectory.v1.ConfigSet");
+}
+
+// docs/design/kubernetes-deployment.md > User flow 5: the stream first, the
+// local file only when the stream holds no set.
+TEST(DecideStartupConfig, WithoutASetInTheStreamKeepsTheFileConfig) {
+  const auto decision = propagator::decide_startup_config(std::nullopt, in_force_v5);
+  EXPECT_EQ(decision.kind, ConfigDecision::Kind::acknowledge);
+  EXPECT_EQ(decision.config, in_force_v5);
+  EXPECT_EQ(decision.error, "");
+}
+
+TEST(DecideStartupConfig, AppliesTheStreamSetOverTheDefaults) {
+  const std::string set = config_set(9, 120.0, 0.02).SerializeAsString();
+  const auto decision = propagator::decide_startup_config(set, ConfigInForce{});
+  EXPECT_EQ(decision.kind, ConfigDecision::Kind::apply);
+  EXPECT_EQ(decision.config, (ConfigInForce{9, 120.0, 0.02}));
+}
+
+TEST(DecideStartupConfig, AcknowledgesTheStreamSetAlreadyInTheFile) {
+  const std::string set = config_set(5, 1.0, 0.5).SerializeAsString();
+  const auto decision = propagator::decide_startup_config(set, in_force_v5);
+  EXPECT_EQ(decision.kind, ConfigDecision::Kind::acknowledge);
+  EXPECT_EQ(decision.config, in_force_v5);
+}
+
+TEST(DecideStartupConfig, RefusesAnInvalidStreamSetAndKeepsTheFileConfig) {
+  const std::string set = config_set(9, 3600.0, 0.001).SerializeAsString();
+  const auto decision = propagator::decide_startup_config(set, in_force_v5);
+  EXPECT_EQ(decision.kind, ConfigDecision::Kind::reject);
+  EXPECT_EQ(decision.config, in_force_v5);
+  EXPECT_EQ(decision.requested_version, 9U);
+  EXPECT_EQ(decision.error, "propagation_time_s / sample_step_s must be <= 100000");
+}
+
+TEST(DecideStartupConfig, RefusesUndecodableStreamBytes) {
+  const auto decision = propagator::decide_startup_config("\xff\xff", ConfigInForce{});
+  EXPECT_EQ(decision.kind, ConfigDecision::Kind::reject);
+  EXPECT_EQ(decision.config, ConfigInForce{});
+  EXPECT_EQ(decision.error, "the message is not a trajectory.v1.ConfigSet");
+}
+
+TEST(MakeConfigError, NamesTheConfigSubjectWithoutLaunch) {
+  const auto error = propagator::make_config_error("stale version", now);
+  EXPECT_EQ(error.service(), "propagator");
+  EXPECT_EQ(error.launch_id(), "");
+  EXPECT_EQ(error.subject(), "config.propagator.set");
+  EXPECT_EQ(error.message(), "stale version");
+  EXPECT_EQ(error.occurred_at().seconds(), 1'800'000'000);
+  EXPECT_EQ(error.occurred_at().nanos(), 500);
 }
 
 TEST(MakeConfigApplied, CarriesTheConfigInForce) {
