@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>gazebo_scene</name>
+  <version>0.0.0</version>
+  <description>Shows the path of the latest computed trajectory in Gazebo Harmonic: a filter node (ros2_publisher_msgs/msg/Trajectory in, every N samples plus the last as nav_msgs/Path on /gazebo_scene/path), a marker node drawing that path, and a world with a ground plane and ENU axes.</description>
+  <maintainer email="noreply@example.com">agent-team-demo-e2e</maintainer>
+  <license>UNLICENSED</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>ros2_publisher_msgs</depend>
+  <!-- the marker node talks to Gazebo's /marker service; libraries only, no simulator -->
+  <depend>gz_msgs_vendor</depend>
+  <depend>gz_transport_vendor</depend>
+
+  <!-- the scene itself (launch/scene.launch.py): Gazebo Harmonic, run time only -->
+  <exec_depend>ros_gz_sim</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

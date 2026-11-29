@@ -5,3 +5,4 @@
 - [Proto lib version bump](project_proto-version-bump.md) — bump pinned workspace deps + lockfile; api gencode drift not enforced by CI
 - [C++ protobuf version](project_cpp-protobuf-version.md) — gencode needs exact runtime; cpp v33.5 + Conan 6.33.5; CONAN_HOME volume for fast ros2 runs
 - [ConfigApplied refusal gap](project_config-applied-refusal.md) — refusals carry the in-force version; api uses defaults, control-web matches ok=false
+- [Gazebo on Jazzy](project_gazebo-jazzy.md) — gz vendor CMake re-source, one-way /marker, Xvfb shows no visuals, launch exit codes
