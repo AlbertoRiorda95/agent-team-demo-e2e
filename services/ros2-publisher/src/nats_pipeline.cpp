@@ -208,10 +208,12 @@ void NatsPipeline::handle(natsMsg* message) {
   }
 }
 
-void NatsPipeline::heartbeat(bool nats_connected, std::uint64_t config_version) {
+void NatsPipeline::heartbeat(bool nats_connected, std::uint64_t config_version,
+                             const std::string& config_problem) {
   const std::string reason = degraded_reason(HealthInputs{
       .nats_connected = nats_connected,
       .consumer_problem = consumer_problem_,
+      .config_problem = config_problem,
       .network_configured = sink_.network_configured(),
       .ros_problem = sink_.problem(),
       .send_problem = send_problem_,

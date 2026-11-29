@@ -29,8 +29,9 @@ class NatsPipeline {
   /// are missing (retried on the next call when that fails).
   void poll(std::chrono::milliseconds wait);
 
-  /// Sends one `ServiceStatus` on `status.ros2-publisher` (core NATS).
-  void heartbeat(bool nats_connected, std::uint64_t config_version);
+  /// Sends one `ServiceStatus` on `status.ros2-publisher` (core NATS), with
+  /// the version of the config in force and its problem (empty: none).
+  void heartbeat(bool nats_connected, std::uint64_t config_version, const std::string& config_problem);
 
  private:
   bool ensure_subscription();

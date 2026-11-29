@@ -135,6 +135,9 @@ std::string degraded_reason(const HealthInputs& inputs) {
   if (!inputs.consumer_problem.empty()) {
     return inputs.consumer_problem;
   }
+  if (!inputs.config_problem.empty()) {
+    return inputs.config_problem;
+  }
   if (!inputs.ros_problem.empty()) {
     return inputs.ros_problem;
   }

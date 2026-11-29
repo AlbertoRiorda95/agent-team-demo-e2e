@@ -6,7 +6,8 @@
 // skipped. The ROS2 test subscriber is on an isolated domain id.
 //
 // Each test runs `ros2_publisher::run` in a thread, like the process does,
-// and talks to it only through NATS and ROS2.
+// and talks to it only through NATS and ROS2; its local config file is in a
+// fresh temporary folder.
 #include <gtest/gtest.h>
 #include <nats/nats.h>
 
@@ -15,6 +16,8 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <random>
@@ -25,6 +28,7 @@
 
 #include "ros2_publisher/service.hpp"
 #include "test_support.hpp"
+#include "trajectory/v1/config.pb.h"
 #include "trajectory/v1/service.pb.h"
 #include "trajectory/v1/trajectory.pb.h"
 
@@ -32,6 +36,8 @@ namespace {
 
 using std::chrono::milliseconds;
 using std::chrono::steady_clock;
+using trajectory::v1::ConfigApplied;
+using trajectory::v1::ConfigSet;
 using trajectory::v1::PipelineError;
 using trajectory::v1::ServiceStatus;
 using trajectory::v1::TrajectoryComputed;
@@ -43,14 +49,42 @@ std::string test_url() {
   return url == nullptr ? std::string{} : std::string{url};
 }
 
-std::string random_launch_id() {
+std::string random_hex() {
   std::random_device device;
   std::mt19937_64 random(device());
   std::uniform_int_distribution<std::uint64_t> any;
   std::ostringstream id;
-  id << "it-" << std::hex << any(random) << any(random);
+  id << std::hex << any(random) << any(random);
   return id.str();
 }
+
+std::string random_launch_id() { return "it-" + random_hex(); }
+
+// A topic of its own for one test: /it_<hex>/trajectory.
+std::string random_topic() { return "/it_" + random_hex() + "/trajectory"; }
+
+// A fresh folder for the local config file of one test, removed at the end.
+class TempConfig {
+ public:
+  TempConfig()
+      : folder_(std::filesystem::temp_directory_path() /
+                ("ros2-publisher-it-" + std::to_string(getpid()) + "-" + random_hex())) {
+    std::filesystem::create_directories(folder_);
+  }
+  ~TempConfig() {
+    std::error_code ignored;
+    std::filesystem::remove_all(folder_, ignored);
+  }
+  TempConfig(const TempConfig&) = delete;
+  TempConfig& operator=(const TempConfig&) = delete;
+  TempConfig(TempConfig&&) = delete;
+  TempConfig& operator=(TempConfig&&) = delete;
+
+  [[nodiscard]] std::filesystem::path path() const { return folder_ / "config.json"; }
+
+ private:
+  std::filesystem::path folder_;
+};
 
 struct ConnectionDeleter {
   void operator()(natsConnection* c) const { natsConnection_Destroy(c); }
@@ -80,10 +114,12 @@ ros2_publisher::NetworkConfig on_domain(std::size_t domain) {
 // is read only once it is stopped (no concurrent access to the stream).
 class RunningService {
  public:
-  RunningService(const std::string& url, ros2_publisher::NetworkConfig network)
-      : thread_([this, url, network = std::move(network)] {
-          code_ =
-              ros2_publisher::run(ros2_publisher::Config{.nats_url = url, .network = network}, stop_, log_);
+  RunningService(const std::string& url, ros2_publisher::NetworkConfig network,
+                 std::filesystem::path config_path)
+      : thread_([this, url, network = std::move(network), config_path = std::move(config_path)] {
+          code_ = ros2_publisher::run(
+              ros2_publisher::Config{.nats_url = url, .network = network, .config_path = config_path}, stop_,
+              log_);
         }) {}
   ~RunningService() { stop(); }
   RunningService(const RunningService&) = delete;
@@ -159,6 +195,38 @@ class Ros2PublisherOnNats : public ::testing::Test {
     return send_computed(computed.SerializeAsString());
   }
 
+  // Sends `set` on config.ros2-publisher.set as control-web does (JetStream,
+  // the CONFIG stream).
+  void send_config(const ConfigSet& set) {
+    const std::string bytes = set.SerializeAsString();
+    jsPubOptions options;
+    jsPubOptions_Init(&options);
+    options.MaxWait = 10'000;
+    jsPubAck* ack = nullptr;
+    jsErrCode code{};
+    EXPECT_EQ(js_Publish(&ack, js_.get(), "config.ros2-publisher.set", bytes.data(),
+                         static_cast<int>(bytes.size()), &options, &code),
+              NATS_OK)
+        << "jetstream error " << static_cast<int>(code);
+    jsPubAck_Destroy(ack);
+  }
+
+  // The next `ConfigApplied` of this host with `version` on `subscription`
+  // within `timeout`.
+  std::optional<ConfigApplied> next_applied(natsSubscription* subscription, std::uint64_t version,
+                                            milliseconds timeout = 10s) {
+    const std::string instance = ros2_publisher::instance_name();
+    ConfigApplied applied;
+    const Message message = next_matching(subscription, timeout, [&](natsMsg* m) {
+      return applied.ParseFromString(payload_of(m)) && applied.instance() == instance &&
+             applied.config_version() == version;
+    });
+    if (message == nullptr) {
+      return std::nullopt;
+    }
+    return applied;
+  }
+
   // The first message on `subscription` for which `matches` is true, waiting
   // up to `timeout`.
   template <typename Matches>
@@ -219,7 +287,8 @@ TEST_F(Ros2PublisherOnNats, ATrajectoryIsPublishedOnceOnRos2AndAcked) {
   const auto domain = test_support::isolated_domain(10);
   const std::string id = random_launch_id();
   test_support::TrajectoryProbe probe(domain, "/trajectory");
-  RunningService service(url_, on_domain(domain));
+  const TempConfig config;
+  RunningService service(url_, on_domain(domain), config.path());
   ASSERT_TRUE(probe.wait_for_publisher(10s)) << service.stop();
 
   const TrajectoryComputed input = test_support::valid_trajectory(id, 7);
@@ -252,7 +321,8 @@ TEST_F(Ros2PublisherOnNats, AnInvalidTrajectoryIsAPipelineErrorNothingOnRos2AndN
   const std::string id = random_launch_id();
   const Subscription errors = subscribe("pipeline.errors");
   test_support::TrajectoryProbe probe(domain, "/trajectory");
-  RunningService service(url_, on_domain(domain));
+  const TempConfig config;
+  RunningService service(url_, on_domain(domain), config.path());
 
   TrajectoryComputed input = test_support::valid_trajectory(id);
   input.set_end_reason(TrajectoryComputed::END_REASON_UNSPECIFIED);
@@ -279,7 +349,8 @@ TEST_F(Ros2PublisherOnNats, AnInvalidTrajectoryIsAPipelineErrorNothingOnRos2AndN
 
 TEST_F(Ros2PublisherOnNats, BytesThatDoNotDecodeAreAPipelineErrorWithNoLaunchId) {
   const Subscription errors = subscribe("pipeline.errors");
-  RunningService service(url_, on_domain(test_support::isolated_domain(12)));
+  const TempConfig config;
+  RunningService service(url_, on_domain(test_support::isolated_domain(12)), config.path());
 
   const std::uint64_t sequence = send_computed(std::string("\xff\xff\xff\xff", 4));
   ASSERT_GT(sequence, 0U);
@@ -297,7 +368,8 @@ TEST_F(Ros2PublisherOnNats, The100000SampleTrajectoryIsReceivedWhole) {
   const auto domain = test_support::isolated_domain(13);
   const std::string id = random_launch_id();
   test_support::TrajectoryProbe probe(domain, "/trajectory");
-  RunningService service(url_, on_domain(domain));
+  const TempConfig config;
+  RunningService service(url_, on_domain(domain), config.path());
   ASSERT_TRUE(probe.wait_for_publisher(10s)) << service.stop();
 
   constexpr int largest = 100'000;
@@ -321,7 +393,8 @@ TEST_F(Ros2PublisherOnNats, WithNoDomainIdATrajectoryIsAckedAndDroppedAndTheServ
   const Subscription status = subscribe("status.ros2-publisher");
   // Where a publisher would be if a network were set: nothing must arrive.
   test_support::TrajectoryProbe probe(test_support::isolated_domain(14), "/trajectory");
-  RunningService service(url_, ros2_publisher::NetworkConfig{});
+  const TempConfig config;
+  RunningService service(url_, ros2_publisher::NetworkConfig{}, config.path());
 
   const auto heartbeat = next_heartbeat(status.get(), 10s);
   ASSERT_TRUE(heartbeat.has_value()) << service.stop();
@@ -343,7 +416,8 @@ TEST_F(Ros2PublisherOnNats, TheHeartbeatComesEvery5SecondsAndReportsTheTopic) {
   const auto domain = test_support::isolated_domain(15);
   const Subscription status = subscribe("status.ros2-publisher");
   test_support::TrajectoryProbe probe(domain, "/trajectory");
-  RunningService service(url_, on_domain(domain));
+  const TempConfig config;
+  RunningService service(url_, on_domain(domain), config.path());
   ASSERT_TRUE(probe.wait_for_publisher(10s)) << service.stop();
 
   std::vector<steady_clock::time_point> arrivals;
@@ -365,14 +439,230 @@ TEST_F(Ros2PublisherOnNats, TheHeartbeatComesEvery5SecondsAndReportsTheTopic) {
   EXPECT_EQ(last->config_version(), 0U);
 }
 
+// A ConfigSet for ros2-publisher on `domain` (unset when nullopt) and `topic`.
+ConfigSet config_set(std::uint64_t version, std::optional<std::size_t> domain, const std::string& topic) {
+  ConfigSet set;
+  set.set_service("ros2-publisher");
+  set.set_config_version(version);
+  auto* values = set.mutable_ros2_publisher();
+  if (domain) {
+    values->set_domain_id(static_cast<std::uint32_t>(*domain));
+  }
+  values->set_trajectory_topic(topic);
+  return set;
+}
+
+TEST_F(Ros2PublisherOnNats, ATopicSetIsAppliedAndTheNextTrajectoryGoesOnTheNewTopic) {
+  const auto domain = test_support::isolated_domain(20);
+  const std::string topic = random_topic();
+  const std::string id = random_launch_id();
+  const Subscription applied = subscribe("config.ros2-publisher.applied");
+  test_support::TrajectoryProbe old_topic(domain, "/trajectory");
+  test_support::TrajectoryProbe new_topic(domain, topic);
+  const TempConfig config;
+  RunningService service(url_, on_domain(domain), config.path());
+
+  // The start-up answer: the version-0 defaults from the environment.
+  const auto startup = next_applied(applied.get(), 0);
+  ASSERT_TRUE(startup.has_value()) << service.stop();
+  EXPECT_TRUE(startup->ok());
+  EXPECT_EQ(startup->service(), "ros2-publisher");
+  EXPECT_EQ(startup->ros2_publisher().domain_id(), domain);
+  EXPECT_EQ(startup->ros2_publisher().trajectory_topic(), "/trajectory");
+
+  send_config(config_set(1, domain, topic));
+  const auto answer = next_applied(applied.get(), 1);
+  ASSERT_TRUE(answer.has_value()) << service.stop();
+  EXPECT_TRUE(answer->ok()) << answer->error();
+  EXPECT_EQ(answer->error(), "");
+  EXPECT_EQ(answer->ros2_publisher().trajectory_topic(), topic);
+  EXPECT_TRUE(answer->has_applied_at());
+
+  ASSERT_TRUE(new_topic.wait_for_publisher(10s)) << service.stop();
+  ASSERT_GT(send_computed(test_support::valid_trajectory(id)), 0U);
+  EXPECT_TRUE(new_topic.wait_for(id, 10s)) << service.stop();
+  EXPECT_FALSE(old_topic.wait_for(id, 1s));
+
+  // The same version again: acknowledged, nothing changes.
+  send_config(config_set(1, domain, "/ignored"));
+  const auto again = next_applied(applied.get(), 1);
+  ASSERT_TRUE(again.has_value()) << service.stop();
+  EXPECT_TRUE(again->ok());
+  EXPECT_EQ(again->ros2_publisher().trajectory_topic(), topic);
+
+  const std::string log = service.stop();
+  EXPECT_NE(log.find("\"msg\":\"config set\",\"version\":\"1\",\"ok\":\"true\",\"outcome\":\"applied\""),
+            std::string::npos)
+      << log;
+  EXPECT_NE(log.find("\"outcome\":\"acknowledged\""), std::string::npos) << log;
+}
+
+TEST_F(Ros2PublisherOnNats, ANewDomainMakesTheNextTrajectoryVisibleThereAndNotOnTheOldOne) {
+  const auto first = test_support::isolated_domain(21);
+  const auto second = test_support::isolated_domain(22);
+  const std::string id = random_launch_id();
+  const Subscription applied = subscribe("config.ros2-publisher.applied");
+  const Subscription status = subscribe("status.ros2-publisher");
+  test_support::TrajectoryProbe on_first(first, "/trajectory");
+  test_support::TrajectoryProbe on_second(second, "/trajectory");
+  const TempConfig config;
+  RunningService service(url_, on_domain(first), config.path());
+  ASSERT_TRUE(next_applied(applied.get(), 0).has_value()) << service.stop();
+
+  send_config(config_set(1, second, "/trajectory"));
+  const auto answer = next_applied(applied.get(), 1);
+  ASSERT_TRUE(answer.has_value()) << service.stop();
+  ASSERT_TRUE(answer->ok()) << answer->error();
+  EXPECT_EQ(answer->ros2_publisher().domain_id(), second);
+
+  ASSERT_TRUE(on_second.wait_for_publisher(10s)) << service.stop();
+  ASSERT_GT(send_computed(test_support::valid_trajectory(id)), 0U);
+  EXPECT_TRUE(on_second.wait_for(id, 10s)) << service.stop();
+  EXPECT_FALSE(on_first.wait_for(id, 1s));
+
+  // The heartbeat carries the version in force.
+  std::optional<ServiceStatus> heartbeat;
+  for (int i = 0; i < 3 && (!heartbeat || heartbeat->config_version() != 1); ++i) {
+    heartbeat = next_heartbeat(status.get(), 10s);
+  }
+  ASSERT_TRUE(heartbeat.has_value()) << service.stop();
+  EXPECT_EQ(heartbeat->config_version(), 1U);
+  EXPECT_EQ(heartbeat->state(), ServiceStatus::STATE_OK) << heartbeat->detail();
+}
+
+TEST_F(Ros2PublisherOnNats, AnInvalidSetIsRefusedAndTheConfigInForceStays) {
+  const auto domain = test_support::isolated_domain(23);
+  const std::string id = random_launch_id();
+  const Subscription applied = subscribe("config.ros2-publisher.applied");
+  test_support::TrajectoryProbe probe(domain, "/trajectory");
+  const TempConfig config;
+  RunningService service(url_, on_domain(domain), config.path());
+  ASSERT_TRUE(next_applied(applied.get(), 0).has_value()) << service.stop();
+
+  send_config(config_set(1, domain, "relative/topic"));
+  // A refusal carries the config still in force: version 0.
+  const auto answer = next_applied(applied.get(), 0);
+  ASSERT_TRUE(answer.has_value()) << service.stop();
+  EXPECT_FALSE(answer->ok());
+  EXPECT_NE(answer->error().find("trajectory_topic"), std::string::npos) << answer->error();
+  EXPECT_EQ(answer->ros2_publisher().trajectory_topic(), "/trajectory");
+  EXPECT_EQ(answer->ros2_publisher().domain_id(), domain);
+
+  ASSERT_TRUE(probe.wait_for_publisher(10s)) << service.stop();
+  ASSERT_GT(send_computed(test_support::valid_trajectory(id)), 0U);
+  EXPECT_TRUE(probe.wait_for(id, 10s)) << service.stop();
+  EXPECT_FALSE(std::filesystem::exists(config.path()));
+
+  const std::string log = service.stop();
+  EXPECT_NE(log.find("\"msg\":\"config set\",\"version\":\"1\",\"ok\":\"false\",\"outcome\":\"rejected\""),
+            std::string::npos)
+      << log;
+}
+
+TEST_F(Ros2PublisherOnNats, AfterARestartTheSavedConfigIsInForceAndOnTheHeartbeat) {
+  const auto domain = test_support::isolated_domain(24);
+  const std::string topic = random_topic();
+  const Subscription applied = subscribe("config.ros2-publisher.applied");
+  const TempConfig config;
+  {
+    RunningService service(url_, on_domain(domain), config.path());
+    ASSERT_TRUE(next_applied(applied.get(), 0).has_value()) << service.stop();
+    send_config(config_set(3, domain, topic));
+    const auto answer = next_applied(applied.get(), 3);
+    ASSERT_TRUE(answer.has_value()) << service.stop();
+    ASSERT_TRUE(answer->ok()) << answer->error();
+    service.stop();
+  }
+  ASSERT_TRUE(std::filesystem::exists(config.path()));
+
+  // Started again: the file, not the environment (no domain id there).
+  const Subscription status = subscribe("status.ros2-publisher");
+  test_support::TrajectoryProbe probe(domain, topic);
+  RunningService service(url_, ros2_publisher::NetworkConfig{}, config.path());
+  const auto startup = next_applied(applied.get(), 3);
+  ASSERT_TRUE(startup.has_value()) << service.stop();
+  EXPECT_TRUE(startup->ok());
+  EXPECT_EQ(startup->ros2_publisher().trajectory_topic(), topic);
+  EXPECT_EQ(startup->ros2_publisher().domain_id(), domain);
+
+  const auto heartbeat = next_heartbeat(status.get(), 10s);
+  ASSERT_TRUE(heartbeat.has_value()) << service.stop();
+  EXPECT_EQ(heartbeat->config_version(), 3U);
+  ASSERT_TRUE(probe.wait_for_publisher(10s)) << service.stop();
+  const std::string id = random_launch_id();
+  ASSERT_GT(send_computed(test_support::valid_trajectory(id)), 0U);
+  EXPECT_TRUE(probe.wait_for(id, 10s)) << service.stop();
+}
+
+TEST_F(Ros2PublisherOnNats, ASetWithNoDomainIdStopsPublishingAndTheServiceIsDegraded) {
+  const auto domain = test_support::isolated_domain(25);
+  const std::string id = random_launch_id();
+  const Subscription applied = subscribe("config.ros2-publisher.applied");
+  const Subscription status = subscribe("status.ros2-publisher");
+  test_support::TrajectoryProbe probe(domain, "/trajectory");
+  const TempConfig config;
+  RunningService service(url_, on_domain(domain), config.path());
+  ASSERT_TRUE(next_applied(applied.get(), 0).has_value()) << service.stop();
+
+  send_config(config_set(1, std::nullopt, "/trajectory"));
+  const auto answer = next_applied(applied.get(), 1);
+  ASSERT_TRUE(answer.has_value()) << service.stop();
+  ASSERT_TRUE(answer->ok()) << answer->error();
+  EXPECT_FALSE(answer->ros2_publisher().has_domain_id());
+
+  const std::uint64_t sequence = send_computed(test_support::valid_trajectory(id));
+  ASSERT_GT(sequence, 0U);
+  EXPECT_TRUE(acked_up_to(sequence, 5s)) << "the input was not acked";
+  EXPECT_FALSE(probe.wait_for(id, 1s));
+
+  std::optional<ServiceStatus> heartbeat;
+  for (int i = 0; i < 3 && (!heartbeat || heartbeat->config_version() != 1); ++i) {
+    heartbeat = next_heartbeat(status.get(), 10s);
+  }
+  ASSERT_TRUE(heartbeat.has_value()) << service.stop();
+  EXPECT_EQ(heartbeat->config_version(), 1U);
+  EXPECT_EQ(heartbeat->state(), ServiceStatus::STATE_DEGRADED);
+  EXPECT_EQ(heartbeat->detail(), "no ROS2 network configured");
+}
+
+TEST_F(Ros2PublisherOnNats, ACorruptLocalFileStartsWithTheDefaultsDegradedUntilAValidSet) {
+  const auto domain = test_support::isolated_domain(26);
+  const Subscription applied = subscribe("config.ros2-publisher.applied");
+  const Subscription status = subscribe("status.ros2-publisher");
+  const TempConfig config;
+  {
+    std::ofstream corrupt(config.path());
+    corrupt << "{corrupt";
+  }
+  test_support::TrajectoryProbe probe(domain, "/trajectory");
+  RunningService service(url_, on_domain(domain), config.path());
+  ASSERT_TRUE(next_applied(applied.get(), 0).has_value()) << service.stop();
+  const auto degraded = next_heartbeat(status.get(), 10s);
+  ASSERT_TRUE(degraded.has_value()) << service.stop();
+  EXPECT_EQ(degraded->state(), ServiceStatus::STATE_DEGRADED);
+  EXPECT_NE(degraded->detail().find("is not a JSON object"), std::string::npos) << degraded->detail();
+
+  send_config(config_set(1, domain, "/trajectory"));
+  ASSERT_TRUE(next_applied(applied.get(), 1).has_value()) << service.stop();
+  std::optional<ServiceStatus> heartbeat;
+  for (int i = 0; i < 3 && (!heartbeat || heartbeat->config_version() != 1); ++i) {
+    heartbeat = next_heartbeat(status.get(), 10s);
+  }
+  ASSERT_TRUE(heartbeat.has_value()) << service.stop();
+  EXPECT_EQ(heartbeat->config_version(), 1U);
+  EXPECT_EQ(heartbeat->state(), ServiceStatus::STATE_OK) << heartbeat->detail();
+}
+
 // No NATS_TEST_URL needed: nothing listens on port 1.
 TEST(Ros2PublisherStartUp, NatsDownIsRetriedWithoutExiting) {
   std::ostringstream log;
   std::atomic<bool> stop{false};
   int code = -1;
   std::thread thread([&] {
-    code = ros2_publisher::run(ros2_publisher::Config{.nats_url = "nats://127.0.0.1:1", .network = {}}, stop,
-                               log, ros2_publisher::BackoffPolicy{.initial = 50ms, .max = 100ms});
+    const TempConfig config;
+    code = ros2_publisher::run(
+        ros2_publisher::Config{.nats_url = "nats://127.0.0.1:1", .network = {}, .config_path = config.path()},
+        stop, log, ros2_publisher::BackoffPolicy{.initial = 50ms, .max = 100ms});
   });
   std::this_thread::sleep_for(1s);
   stop.store(true);

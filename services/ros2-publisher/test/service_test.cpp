@@ -28,7 +28,16 @@ ros2_publisher::EnvLookup fake_env(std::map<std::string, std::string> values) {
 TEST(ConfigFromEnv, DefaultsWhenNothingIsSet) {
   const auto config = ros2_publisher::config_from_env(fake_env({{"NATS_URL", ""}}));
   EXPECT_EQ(config.nats_url, "nats://localhost:4222");
+  EXPECT_EQ(config.config_path, "/var/lib/ros2-publisher/config.json");
   EXPECT_FALSE(config.network.configured());
+}
+
+TEST(ConfigFromEnv, ReadsTheConfigPath) {
+  const auto config =
+      ros2_publisher::config_from_env(fake_env({{"ROS2_PUBLISHER_CONFIG_PATH", "/data/ros2.json"}}));
+  EXPECT_EQ(config.config_path, "/data/ros2.json");
+  EXPECT_EQ(ros2_publisher::config_from_env(fake_env({{"ROS2_PUBLISHER_CONFIG_PATH", ""}})).config_path,
+            "/var/lib/ros2-publisher/config.json");
 }
 
 TEST(ConfigFromEnv, ReadsNatsUrlAndTheNetwork) {

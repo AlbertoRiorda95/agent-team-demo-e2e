@@ -122,13 +122,16 @@ struct TrajectoryOutcome {
 struct HealthInputs {
   bool nats_connected = true;
   std::string consumer_problem;
+  /// The config: environment or local file unusable, file unwritable, answer
+  /// not published (nats_config.hpp).
+  std::string config_problem;
   bool network_configured = true;
   std::string ros_problem;
   std::string send_problem;
 };
 
-/// Why the service is degraded, by priority (NATS, consumer, ROS2 context,
-/// no network, last send), or empty when it is not.
+/// Why the service is degraded, by priority (NATS, consumer, config, ROS2
+/// context, no network, last send), or empty when it is not.
 [[nodiscard]] std::string degraded_reason(const HealthInputs& inputs);
 
 /// The heartbeat on `status.ros2-publisher`: `STATE_OK` with `ok_detail`
