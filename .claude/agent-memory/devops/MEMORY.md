@@ -6,3 +6,4 @@
 - [kubectl trivy](project_kubectl-trivy.md) — 3 kubectl HIGH ignored in .trivyignore.yaml until 2027-01-28 (PR #129); when/how to remove
 - [k8s base](project_k8s-base.md) — deploy/k8s: sync.sh --check; Jobs immutable; up.sh checksum overlay; PVCs die with namespace; offline tests
 - [ros2 conan colcon](project_ros2-conan-colcon.md) — ci/ros2-publisher.sh shared by CI+Dockerfile; conan venv off PATH; docker run not container job
+- [Registry 429 flake](project_registry-429-flake.md) — red vulnerabilities job from Maven Central 429, not a CVE; agent cannot rerun jobs; build retry in build-images.sh
