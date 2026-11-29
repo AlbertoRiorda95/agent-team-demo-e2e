@@ -9,7 +9,10 @@ metadata:
   `--load-restrictor`), so `deploy/nats/nats.conf` and `proto/nats/streams/*.json`
   are copied to `deploy/k8s/generated/` by `deploy/k8s/sync.sh`; `--check`
   fails on drift and on a stream file not listed in `kustomization.yaml`.
-  The CI job (spec task 7) must run `deploy/k8s/sync.sh --check`.
+  `ci/k8s-validate.sh` (task 7, #151) runs it, renders, and runs kubeconform
+  (pinned sha256 in install-scanners.sh, schemas pinned to a commit of
+  yannh/kubernetes-json-schema, K8s 1.31.0 = minikube 1.34 default). The `k8s`
+  CI job itself was a pasted diff in the PR for #151 (workflow push blocked).
 - The init Jobs use hashed ConfigMap names: when a script or stream changes,
   `kubectl apply -k` fails on the immutable Job template. up.sh (task 6) must
   delete the finished Jobs before applying (done in up.sh, #150).
