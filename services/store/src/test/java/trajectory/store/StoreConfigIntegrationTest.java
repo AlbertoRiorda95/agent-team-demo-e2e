@@ -3,6 +3,7 @@ package trajectory.store;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.ByteString;
@@ -26,6 +27,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.containers.GenericContainer;
@@ -33,6 +35,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import trajectory.v1.Config.ConfigApplied;
 import trajectory.v1.Config.ConfigSet;
 import trajectory.v1.Config.StoreConfig;
+import trajectory.v1.Service.PipelineError;
 import trajectory.v1.Service.ServiceStatus;
 import trajectory.v1.Trajectory.TrajectoryComputed;
 import trajectory.v1.Trajectory.TrajectoryStored;
@@ -81,6 +84,12 @@ class StoreConfigIntegrationTest {
     postgres.stop();
   }
 
+  /** Each test starts with no config in the stream (the stream outlives the stores). */
+  @BeforeEach
+  void emptyTheConfigStream() throws Exception {
+    nats.jetStreamManagement().purgeStream(Subjects.CONFIG_STREAM);
+  }
+
   @AfterEach
   void closeStores() {
     stores.forEach(StoreService::close);
@@ -113,32 +122,45 @@ class StoreConfigIntegrationTest {
     return a;
   }
 
+  private static ConfigSet configSet(long version, String prefix, byte[] sealed) {
+    return ConfigSet.newBuilder()
+        .setService("store")
+        .setConfigVersion(version)
+        .setStore(
+            StoreConfig.newBuilder()
+                .setTablePrefix(prefix)
+                .setDbCredentialsSealed(ByteString.copyFrom(sealed)))
+        .build();
+  }
+
   private ConfigApplied set(Subscription applied, long version, String prefix, byte[] sealed)
       throws Exception {
-    ConfigSet set =
-        ConfigSet.newBuilder()
-            .setService("store")
-            .setConfigVersion(version)
-            .setStore(
-                StoreConfig.newBuilder()
-                    .setTablePrefix(prefix)
-                    .setDbCredentialsSealed(ByteString.copyFrom(sealed)))
-            .build();
-    nats.publish(Subjects.CONFIG_SET, set.toByteArray());
+    nats.publish(Subjects.CONFIG_SET, configSet(version, prefix, sealed).toByteArray());
     return nextApplied(applied);
+  }
+
+  /** A set saved by control-web while no store runs: it is only in the {@code CONFIG} stream. */
+  private static void setInTheStream(long version, String prefix, byte[] sealed)
+      throws Exception {
+    nats.jetStream().publish(Subjects.CONFIG_SET, configSet(version, prefix, sealed).toByteArray());
+  }
+
+  /** Waits for the {@code TrajectoryStored} of {@code launchId} on {@code stored}. */
+  private static void awaitStored(Subscription stored, String launchId) throws Exception {
+    while (true) {
+      Message m = stored.nextMessage(WAIT);
+      assertNotNull(m, "no TrajectoryStored for " + launchId);
+      if (TrajectoryStored.parseFrom(m.getData()).getLaunchId().equals(launchId)) {
+        return;
+      }
+    }
   }
 
   private static void storeOne(TrajectoryComputed t) throws Exception {
     Subscription stored = nats.subscribe(Subjects.TRAJECTORIES_STORED);
     nats.jetStream().publish(Subjects.TRAJECTORIES_COMPUTED, t.toByteArray());
-    while (true) {
-      Message m = stored.nextMessage(WAIT);
-      assertNotNull(m, "no TrajectoryStored for " + t.getLaunchId());
-      if (TrajectoryStored.parseFrom(m.getData()).getLaunchId().equals(t.getLaunchId())) {
-        stored.unsubscribe();
-        return;
-      }
-    }
+    awaitStored(stored, t.getLaunchId());
+    stored.unsubscribe();
   }
 
   private static int count(String table, String launchId) throws SQLException {
@@ -348,5 +370,95 @@ class StoreConfigIntegrationTest {
 
     assertTrue(set(applied, 1, "", new byte[0]).getOk());
     assertEquals(Health.OK, store.health(), store.report().detail());
+  }
+
+  @Test
+  void theLatestSetOfTheStreamIsAppliedBeforeTheFirstTrajectory() throws Exception {
+    var sealing = CredentialSealing.fromBase64(CredentialSealingTest.randomKey());
+    setInTheStream(2, "older_", new byte[0]); // replaced: the stream keeps the latest only
+    setInTheStream(3, "boot_", sealing.seal(new DbCredentials(WRITER, WRITER_PASSWORD)));
+    Subscription stored = nats.subscribe(Subjects.TRAJECTORIES_STORED);
+    TrajectoryComputed waiting = Trajectories.valid(4); // already there when the store starts
+    nats.jetStream().publish(Subjects.TRAJECTORIES_COMPUTED, waiting.toByteArray());
+    Subscription applied = nats.subscribe(Subjects.CONFIG_APPLIED);
+
+    startStore(Optional.of(sealing));
+    ConfigApplied startup = nextApplied(applied);
+    assertTrue(startup.getOk(), startup.getError());
+    assertEquals(3, startup.getConfigVersion());
+    assertEquals("boot_", startup.getStore().getTablePrefix());
+    assertNull(applied.nextMessage(Duration.ofMillis(500)), "one answer at start-up");
+
+    awaitStored(stored, waiting.getLaunchId());
+    assertEquals(1, count("boot_launches", waiting.getLaunchId()), "config before work");
+    assertEquals(List.of(WRITER), storeUsers(), "the sealed credentials of the stream");
+    assertFalse(tableExists("older_launches"));
+    String file = Files.readString(dir.resolve("config.json"));
+    assertTrue(file.contains("\"config_version\":3"), file); // the fallback of the next start
+
+    Subscription status = nats.subscribe(Subjects.STATUS);
+    ServiceStatus beat = ServiceStatus.parseFrom(status.nextMessage(WAIT).getData());
+    assertEquals(3, beat.getConfigVersion());
+    assertEquals(ServiceStatus.State.STATE_OK, beat.getState(), beat.getDetail());
+
+    ConfigApplied live = set(applied, 4, "boot_", new byte[0]); // live sets still answered
+    assertTrue(live.getOk(), live.getError());
+    assertEquals(4, live.getConfigVersion());
+    assertNoPasswordAnywhere();
+  }
+
+  @Test
+  void anEmptyStreamFallsBackToTheLocalFile() throws Exception {
+    new LocalConfigFile(dir.resolve("config.json"))
+        .save(new LocalConfigFile.Content(4, new TablePrefix("file_"), new byte[0]));
+    Subscription applied = nats.subscribe(Subjects.CONFIG_APPLIED);
+
+    startStore(Optional.of(CredentialSealing.fromBase64(CredentialSealingTest.randomKey())));
+    ConfigApplied startup = nextApplied(applied);
+    assertTrue(startup.getOk());
+    assertEquals(4, startup.getConfigVersion());
+    assertEquals("file_", startup.getStore().getTablePrefix());
+    TrajectoryComputed t = Trajectories.valid(3);
+    storeOne(t);
+    assertEquals(1, count("file_launches", t.getLaunchId()));
+    assertEquals(List.of(postgres.getUsername()), storeUsers(), "DATABASE_USER below the file");
+    assertTrue(
+        logs.toString(StandardCharsets.UTF_8).contains("no config in the CONFIG stream"),
+        logs.toString(StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void aRefusedSetOfTheStreamKeepsTheFileAndReportsAPipelineError() throws Exception {
+    var sealing = CredentialSealing.fromBase64(CredentialSealingTest.randomKey());
+    new LocalConfigFile(dir.resolve("config.json"))
+        .save(new LocalConfigFile.Content(2, new TablePrefix("keep_"), new byte[0]));
+    var otherKey = CredentialSealing.fromBase64(CredentialSealingTest.randomKey());
+    setInTheStream(5, "never_", otherKey.seal(new DbCredentials(WRITER, WRITER_PASSWORD)));
+    Subscription errors = nats.subscribe(Subjects.PIPELINE_ERRORS);
+    Subscription applied = nats.subscribe(Subjects.CONFIG_APPLIED);
+
+    StoreService store = startStore(Optional.of(sealing));
+    ConfigApplied startup = nextApplied(applied);
+    assertFalse(startup.getOk());
+    assertEquals("cannot decrypt the credentials", startup.getError());
+    assertEquals(2, startup.getConfigVersion(), "the version still in force");
+    assertEquals("keep_", startup.getStore().getTablePrefix());
+    assertEquals(2, store.configInForce().version());
+
+    Message m = errors.nextMessage(WAIT);
+    assertNotNull(m, "no PipelineError");
+    answers.add(m.getData()); // checked for passwords below, as the answers
+    PipelineError error = PipelineError.parseFrom(m.getData());
+    assertEquals("store", error.getService());
+    assertEquals(Subjects.CONFIG_SET, error.getSubject());
+    assertEquals("", error.getLaunchId());
+    assertTrue(error.getMessage().contains("cannot decrypt the credentials"), error.getMessage());
+
+    TrajectoryComputed t = Trajectories.valid(3);
+    storeOne(t);
+    assertEquals(1, count("keep_launches", t.getLaunchId()));
+    assertFalse(tableExists("never_launches"));
+    assertTrue(set(applied, 6, "keep_", new byte[0]).getOk(), "live sets work after a refusal");
+    assertNoPasswordAnywhere();
   }
 }

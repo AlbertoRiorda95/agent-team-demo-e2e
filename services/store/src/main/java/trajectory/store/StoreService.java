@@ -2,21 +2,25 @@ package trajectory.store;
 
 import io.nats.client.Connection;
 import io.nats.client.ConnectionListener;
+import io.nats.client.JetStreamApiException;
 import io.nats.client.Nats;
 import io.nats.client.Options;
+import io.nats.client.api.MessageInfo;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.sql.DriverManager;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.Callable;
 
 /**
  * The store: reads its local config file, applies the migrations of the prefix in force, connects
- * to NATS, starts the {@code status.store} heartbeat, answers {@code config.store.set}, publishes
- * the {@code ConfigApplied} of the config in force, creates the durable consumer and pulls {@code
- * trajectories.computed}. Each start-up step is
+ * to NATS, starts the {@code status.store} heartbeat, applies the latest {@code config.store.set}
+ * of the {@code CONFIG} stream (when it holds one; else it publishes the {@code ConfigApplied} of
+ * the file or the defaults), then answers the live {@code config.store.set}, creates the durable
+ * consumer and pulls {@code trajectories.computed}. Each start-up step is
  * retried with {@link Backoff} until it succeeds; a failure is logged with {@code
  * "health":"degraded"}, never thrown.
  */
@@ -30,6 +34,8 @@ public final class StoreService implements AutoCloseable {
 
   private static final Duration NATS_CONNECT_TIMEOUT = Duration.ofSeconds(2);
   private static final String DB_CONNECT_TIMEOUT_S = "5";
+  /** JetStream's error code of "no message found" (a subject with no message in the stream). */
+  private static final int NO_MESSAGE_FOUND = 10037;
 
   private final StoreConfig config;
   private final JsonLog log;
@@ -85,8 +91,9 @@ public final class StoreService implements AutoCloseable {
             heartbeatInterval);
     heartbeat.start();
     configListener = new ConfigListener(nats, configs, health, log, instance);
-    configListener.start();
-    configListener.answer(true, "", configs.inForce());
+    configListener.start(); // subscribed before the read: no set is missed, live ones held back
+    applyLatestConfig();
+    configListener.release();
     repository = new PostgresTrajectoryRepository(this::openDatabase);
     consumer =
         new TrajectoryConsumer(
@@ -163,6 +170,38 @@ public final class StoreService implements AutoCloseable {
         "local config file not used: defaults",
         Map.of("path", file.path().toString(), "error", problem, "health", "degraded"));
     return defaults;
+  }
+
+  /**
+   * Applies the latest {@code config.store.set} of the {@code CONFIG} stream before any work: the
+   * stream is the config source, the local file (already in force) only the fallback when the
+   * stream holds no set. Read errors are retried with the backoff.
+   */
+  private void applyLatestConfig() throws InterruptedException {
+    Optional<byte[]> latest =
+        retry("cannot read the latest config of the CONFIG stream", this::latestConfigSet);
+    if (latest.isEmpty()) {
+      log.info(
+          "no config in the CONFIG stream: local file or defaults",
+          Map.of("config_version", String.valueOf(configs.inForce().version())));
+      configListener.answer(true, "", configs.inForce());
+      return;
+    }
+    configListener.applyAtStartup(latest.get());
+  }
+
+  /** The payload of the stream's latest {@code config.store.set}, empty when it holds none. */
+  private Optional<byte[]> latestConfigSet() throws java.io.IOException, JetStreamApiException {
+    try {
+      MessageInfo m =
+          nats.jetStreamManagement().getLastMessage(Subjects.CONFIG_STREAM, Subjects.CONFIG_SET);
+      return Optional.of(m.getData() == null ? new byte[0] : m.getData());
+    } catch (JetStreamApiException e) {
+      if (e.getApiErrorCode() == NO_MESSAGE_FOUND) {
+        return Optional.empty();
+      }
+      throw e; // the stream is missing (nats-init not done yet) or another error: retried
+    }
   }
 
   void migrate() throws InterruptedException {
