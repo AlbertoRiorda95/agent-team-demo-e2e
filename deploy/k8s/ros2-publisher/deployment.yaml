@@ -1,0 +1,71 @@
+# ros2-publisher: pipeline worker on its shared durable consumer; no HTTP port,
+# so no Service and no readiness probe. No ROS2 network in minikube by default
+# (ROS_DOMAIN_ID and ROS_STATIC_PEERS empty: it stays up, `degraded`); a config
+# set from the control-web ROS2 card replaces them. The local config file on an
+# emptyDir is only the per-pod fallback of the CONFIG stream.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ros2-publisher
+  annotations:
+    trajectory.local/default-replicas: "1"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ros2-publisher
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ros2-publisher
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001          # USER of services/ros2-publisher/Dockerfile
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ros2-publisher
+          image: trajectory/ros2-publisher:dev
+          imagePullPolicy: Never  # built into minikube by up.sh, no registry
+          env:
+            - name: NATS_URL
+              value: nats://nats:4222
+            - name: ROS2_PUBLISHER_CONFIG_PATH
+              value: /var/lib/ros2-publisher/config.json
+            - name: ROS_DOMAIN_ID
+              value: ""
+            - name: ROS_STATIC_PEERS
+              value: ""
+          # as the HEALTHCHECK of the Dockerfile: the process is alive
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "kill -0 1"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /var/lib/ros2-publisher
+            - name: tmp
+              mountPath: /tmp       # ROS_HOME=/tmp/ros (ROS logs)
+      volumes:
+        - name: config
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

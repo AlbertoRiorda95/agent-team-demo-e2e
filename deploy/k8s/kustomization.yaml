@@ -1,0 +1,59 @@
+# Kustomize base of the whole system on minikube (docs/design/kubernetes-deployment.md).
+# Render: kubectl kustomize deploy/k8s     (never applied by CI or agents)
+#
+# Not in this file, never committed: the Secrets postgres-admin,
+# store-config-key and viz-web-db, created in the namespace from the same
+# dotenv file as compose (task 6 of the spec, up.sh).
+# Files from outside deploy/k8s/ are copied into generated/ by sync.sh.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: trajectory
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: trajectory
+    includeSelectors: false
+    includeTemplates: true
+
+resources:
+  - namespace.yaml
+  - nats/statefulset.yaml
+  - nats/service.yaml
+  - nats/init-job.yaml
+  - postgres/statefulset.yaml
+  - postgres/service.yaml
+  - postgres/db-init-job.yaml
+  - api/deployment.yaml
+  - api/service.yaml
+  - propagator/deployment.yaml
+  - store/deployment.yaml
+  - ros2-publisher/deployment.yaml
+  - viz-web/deployment.yaml
+  - viz-web/service.yaml
+  - control-web/deployment.yaml
+  - control-web/service.yaml
+
+configMapGenerator:
+  # nats-server settings, the same file as compose (deploy/nats/nats.conf)
+  - name: nats-config
+    files:
+      - nats.conf=generated/nats.conf
+  # the stream definitions of proto/nats/streams/ for the nats-init Job
+  - name: nats-streams
+    files:
+      - generated/streams/CONFIG.json
+      - generated/streams/ERRORS.json
+      - generated/streams/LAUNCHES.json
+      - generated/streams/TRAJECTORIES.json
+  - name: nats-init-script
+    files:
+      - nats/nats-init.sh
+  - name: db-init-script
+    files:
+      - postgres/db-init.sh
+  # not secret: the database name and where the services reach it
+  - name: database
+    literals:
+      - POSTGRES_DB=trajectory
+      - DATABASE_URL=postgresql://postgres:5432/trajectory
