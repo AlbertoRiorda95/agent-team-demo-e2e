@@ -66,6 +66,7 @@ Route by file boundary, not by topic:
 <!-- agent-team:end -->
 <!-- agent-team:if role_writer -->
 - `docs/software/`, the project `README.md` → writer (the software documentation; `docs/design/` stays the designer's)
+- `docs/verification/` → team (the verification document: traceability, manual procedures, run records; `docs/design/verification.md`)
 <!-- agent-team:end -->
 
 ## Services
