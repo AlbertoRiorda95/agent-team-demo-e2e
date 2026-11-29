@@ -29,6 +29,22 @@ export const SERVICES: readonly ServiceDefinition[] = [
   { name: 'nats', controllable: false, monitoring: 'bus' },
 ];
 
+/** The annotation of a deployment that holds its default replica count (docs/design/kubernetes-deployment.md). */
+export const DEFAULT_REPLICAS_ANNOTATION = 'trajectory.local/default-replicas';
+
+/** The largest default replica count accepted from the annotation; above it the annotation is invalid. */
+export const MAX_DEFAULT_REPLICAS = 100;
+
+/**
+ * The replica count Start scales to: the annotation when it is a positive
+ * decimal integer up to MAX_DEFAULT_REPLICAS, else 1 (absent or invalid).
+ */
+export function defaultReplicaCount(annotation: string | undefined): number {
+  if (annotation === undefined || !/^[1-9][0-9]*$/.test(annotation.trim())) return 1;
+  const count = Number(annotation.trim());
+  return count <= MAX_DEFAULT_REPLICAS ? count : 1;
+}
+
 /** The service of that name; undefined when it is not one of the eight. */
 export function findService(name: string): ServiceDefinition | undefined {
   return SERVICES.find((service) => service.name === name);

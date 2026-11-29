@@ -5,6 +5,7 @@ import { AdapterError } from '../application/ports.ts';
 import {
   ReadOnlyService,
   UnknownService,
+  type ScaleAction,
   type ScaleResult,
   type ServiceRow,
   type ServicesStatus,
@@ -13,7 +14,7 @@ import { sendProblem } from './problem.ts';
 
 export interface ServiceRoutes {
   list: () => Promise<ServicesStatus>;
-  scale: (name: string, replicas: 0 | 1) => Promise<ScaleResult>;
+  scale: (name: string, action: ScaleAction) => Promise<ScaleResult>;
 }
 
 const nameParams = {
@@ -54,16 +55,13 @@ export function registerServiceRoutes(app: FastifyInstance, routes: ServiceRoute
     };
   });
 
-  for (const [action, replicas] of [
-    ['start', 1],
-    ['stop', 0],
-  ] as const) {
+  for (const action of ['start', 'stop'] as const) {
     app.post<{ Params: { name: string } }>(
       `/api/services/:name/${action}`,
       { schema: { params: nameParams } },
       async (request, reply) => {
         try {
-          return await routes.scale(request.params.name, replicas);
+          return await routes.scale(request.params.name, action);
         } catch (error) {
           if (error instanceof UnknownService) return sendProblem(reply, 404, error.message);
           if (error instanceof ReadOnlyService) return sendProblem(reply, 409, error.message);

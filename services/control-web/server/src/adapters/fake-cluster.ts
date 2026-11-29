@@ -12,7 +12,7 @@ export class FakeCluster implements ClusterAdapter {
     return new Map([...this.#replicas].map(([name, r]) => [name, { ...r }]));
   }
 
-  async scale(name: string, replicas: 0 | 1): Promise<void> {
+  async scale(name: string, replicas: number): Promise<void> {
     this.#replicas.set(name, { ready: replicas, desired: replicas });
   }
 }
