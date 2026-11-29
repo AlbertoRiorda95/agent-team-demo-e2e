@@ -25,8 +25,46 @@ export interface ClusterAdapter {
 /** Receives one message of `status.*`: its subject and its payload (binary Protobuf). */
 export type StatusHandler = (subject: string, data: Uint8Array) => Promise<void>;
 
+/** Receives one message of `config.*.applied`: its subject and its payload (binary Protobuf). */
+export type AppliedHandler = (subject: string, data: Uint8Array) => void;
+
+/** The latest message of a subject on the `CONFIG` stream. */
+export interface StoredMessage {
+  /** Its stream sequence. */
+  seq: number;
+  data: Uint8Array;
+}
+
+/** NATS or the `CONFIG` stream cannot be used now (503). */
+export class BusUnavailable extends Error {}
+
+/** The subject has another latest message than the one expected (the optimistic check, 409). */
+export class VersionConflict extends Error {}
+
+/** The config part of the bus: the `CONFIG` stream (proto/README.md > Streams). */
+export interface ConfigBus {
+  /** True while the NATS connection is up. */
+  isConnected(): boolean;
+  /** The latest message of `subject` on `CONFIG`; undefined when none. Throws BusUnavailable. */
+  lastMessage(subject: string): Promise<StoredMessage | undefined>;
+  /**
+   * Publishes on `subject` (stream `CONFIG`) only if the latest message of the
+   * subject has the stream sequence `lastSubjectSequence` (0: none). Throws
+   * VersionConflict or BusUnavailable.
+   */
+  publishExpecting(subject: string, data: Uint8Array, lastSubjectSequence: number): Promise<void>;
+  /** Calls `handler` for every `config.*.applied` message until the returned function is called. */
+  onApplied(handler: AppliedHandler): () => void;
+}
+
+/** Seals the store's database credentials (proto/README.md > Store config). */
+export interface CredentialSealer {
+  /** nonce || ciphertext || tag. */
+  seal(credentials: { user: string; password: string }): Uint8Array<ArrayBuffer>;
+}
+
 /** The message bus of the server. */
-export interface Bus {
+export interface Bus extends ConfigBus {
   /** Subscribes to `status.*` in the background; returns at once. Call once. */
   start(onStatus: StatusHandler): void;
   /** True while the NATS connection is up. */

@@ -1,6 +1,6 @@
 ---
 name: config-applied-refusal
-description: api treats a refused ConfigApplied (ok=false) as "use the defaults", while the propagator spec keeps the config in force; open gap seen in #89
+description: refused ConfigApplied (ok=false) carries the version and config still in force; api falls back to defaults (open gap, #89); control-web matches refusals by ok=false (#122)
 metadata:
   type: project
 ---
@@ -9,3 +9,5 @@ The CONFIG stream keeps only the latest message per subject. The propagator (sin
 
 **Why:** spec propagation.md says ok=false keeps the config in force; launch-intake reads "the latest applied".
 **How to apply:** when touching api config reads or the propagator answers, check whether this was resolved (api using the payload of an ok=false report, or a spec change) before relying on either behavior.
+
+control-web (#122, 2026-11-28): because a refusal carries the version still in force, the server's PUT treats any `ok = false` received after its set as the answer (409), and `in_force` uses refusal reports too (their payload is the config in force). If a service ever starts answering refusals with the requested version, both still work.
