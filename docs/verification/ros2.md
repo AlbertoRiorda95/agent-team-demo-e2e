@@ -22,17 +22,17 @@ curl -s "$CTL/api/services" | jq -r '.services[] | select(.name=="ros2-publisher
 ```
 Expected: the PUT prints a `ConfigSaved` body (`config_version` n) and `200`; then `ok publishing on /trajectory, 0 subscribers`.
 
-Then subscribe in the publisher's own image (it has the message type), on the
-same compose network, and send a launch after the window:
+Then subscribe from a sibling container of the publisher's own image (it has
+the ROS2 CLI and the message type `ros2_publisher_msgs/msg/Trajectory`), on
+the compose network, before sending a launch (after the window):
 ```sh
-IMG=$(docker compose images ros2-publisher --format json | jq -r '.[0].Repository + ":" + .[0].Tag')
-NET=agent-team-demo-e2e_default
-docker run --rm --network "$NET" -e ROS_DOMAIN_ID=0 --entrypoint bash "$IMG" -c \
-  'source /opt/ros/jazzy/setup.bash && source /opt/ros2-publisher/setup.bash 2>/dev/null; timeout 60 ros2 topic echo --once --qos-reliability reliable --qos-durability transient_local /trajectory --field launch_id'
+docker run --rm --network agent-team-demo-e2e_default -e ROS_DOMAIN_ID=0 -e ROS_HOME=/tmp/ros \
+  --entrypoint bash agent-team-demo-e2e-ros2-publisher:latest -c \
+  'source /opt/ros/jazzy/setup.bash && source /opt/ros2_publisher/setup.bash && timeout 400 ros2 topic echo --once --qos-reliability reliable --qos-durability transient_local /trajectory --field launch_id'
+curl -s -X POST "$API/launches" -H 'content-type: application/json' -d "$REF"   # in another shell
 ```
-Expected: within 60 s it prints the `launch_id` of the latest computed
-trajectory (transient local: it is the latest, even if sent before the
-subscription).
+Expected: the subscriber prints the `launch_id` of the 202, then `---`, and
+exits. (`ros2 topic list` in the same container lists `/trajectory`.)
 
 Restore the default after the check:
 ```sh

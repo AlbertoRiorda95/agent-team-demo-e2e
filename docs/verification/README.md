@@ -50,7 +50,7 @@ in its own task.
 ## Run records
 | Run | Commit | Result |
 |---|---|---|
-| [runs/2026-11-29-compose.md](runs/2026-11-29-compose.md) | see the record | see the record |
+| [runs/2026-11-29-compose.md](runs/2026-11-29-compose.md) | `1fc8490` | 35 pass (5 API only), 2 fail (storage#1: no `trajectories.stored` on the stream; nf#1: store's non-JSON log lines), 7 not verified (UI, no browser) |
 | minikube | — | verification row 2 (#153) |
 
 ## Traceability
@@ -148,6 +148,9 @@ Listed, not fixed:
   Stop change simulated replicas only (the UI says "Simulated: no
   Kubernetes"); real scaling is checked on minikube (VR-28, VR-43).
 - The UI tests run on Chromium only; Firefox is checked by hand (VR-38).
+- On compose JetStream is in memory: a NATS restart loses the streams, the
+  launch window and the config history until `docker compose up nats-init`
+  creates the streams again (setup.md). Minikube keeps them (row 2).
 
 ## Gaps
 Requirements without verification, or only partly verified. Each becomes its

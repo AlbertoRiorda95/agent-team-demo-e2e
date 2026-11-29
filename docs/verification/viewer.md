@@ -54,7 +54,7 @@ Select a row by click, and another with the keyboard (Tab to it, Enter): the
 ```sh
 docker compose stop nats
 curl -s -N --max-time 3 "$VIZ/api/live" | grep -A1 '^event: bus'
-docker compose start nats
+docker compose start nats && docker compose up nats-init
 ```
 Expected: data `{"nats":"disconnected"}` while NATS is stopped. In the UI the
 badge "Live disconnected" shows over the current trajectory, which still

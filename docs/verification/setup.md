@@ -53,9 +53,9 @@ Expected: the list holds `CONFIG`, `ERRORS`, `LAUNCHES`, `TRAJECTORIES`.
 curl -s http://127.0.0.1:3002/api/services | jq -r '.services[] | "\(.name) \(.state)"'
 ```
 Expected (after 10 s): `api`, `propagator`, `store`, `viz-web`, `control-web`
-are `ok`; `ros2-publisher` is `degraded` (no ROS2 network in the default
-`.env`, see [ros2.md](ros2.md)); `postgres` and `nats` show their read-only
-rows. No service is `unknown`.
+and `nats` are `ok`; `ros2-publisher` is `degraded` (no ROS2 network in the
+default `.env`, see [ros2.md](ros2.md)); `postgres` is `not_monitored` (it
+sends no heartbeat). No service is `unknown`.
 
 ## Shortcuts used by the other chapters
 ```sh
@@ -75,6 +75,12 @@ REF='{"mass_kg":10,"position":{"x_m":0,"y_m":0,"z_m":0},"azimuth_deg":45,"elevat
 Every accepted launch opens the global 300 s window (VR-3): a chapter that
 needs a second accepted launch says "wait for the window", that is
 `sleep 300` after the previous 202.
+
+On compose JetStream keeps its data in memory (`compose.yml`, service `nats`):
+a NATS restart loses the streams, the launch window and the config history.
+After every `docker compose start nats` (or `restart nats`) run
+`docker compose up nats-init` to create the streams again; until then
+propagator and ros2-publisher report `degraded` "consumer missing".
 
 ## Minikube
 From zero on minikube (`deploy/k8s/up.sh`, kubernetes-deployment): added

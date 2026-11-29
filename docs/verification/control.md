@@ -17,7 +17,8 @@ curl -s "$CTL/api/services" | jq '{bus, adapter, rows: [.services[] | "\(.name) 
 ```
 Expected: `bus` `connected`, `adapter` `fake`; eight rows; `api`,
 `propagator`, `store`, `viz-web`, `control-web` `ok`; `ros2-publisher`
-`degraded` (default `.env`); `postgres` and `nats` `controllable=false`.
+`degraded` (default `.env`), `nats` `ok`, `postgres` `not_monitored`;
+`postgres`, `nats` and `control-web` `controllable=false`.
 
 ### control#2 A service without heartbeat becomes unknown after 15 s
 ```sh
@@ -26,7 +27,8 @@ curl -s "$CTL/api/services" | jq -r '.services[] | select(.name=="propagator") |
 docker compose start propagator && sleep 10
 curl -s "$CTL/api/services" | jq -r '.services[] | select(.name=="propagator") | .state'
 ```
-Expected: `unknown`, then `ok`.
+Expected: `unknown`, then `ok`. In the UI, open before the stop, the row
+turns `unknown` without a reload (the table refreshes every 5 s).
 
 ### control#3 Stop and Start with confirmation (UI)
 In the browser at `http://127.0.0.1:3002/`:
@@ -45,8 +47,8 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST "$CTL/api/services/postgres/sto
 curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Origin: http://evil.example' "$CTL/api/services/propagator/stop"
 ```
 Expected: `{"ready":0,"desired":0}`, then `{"ready":1,"desired":1}`; the
-postgres stop is refused with a 4xx problem (read-only); the cross-site
-request answers `403`.
+postgres stop answers `409` with a problem "postgres is read-only: it cannot
+be started or stopped"; the cross-site request answers `403`.
 
 ### control#4 A propagator config change is applied and kept across a restart
 ```sh

@@ -38,12 +38,13 @@ service; the `TRAJECTORIES` message count did not change.
 ```sh
 docker compose stop nats && sleep 10
 docker compose ps --format '{{.Service}} {{.State}}'
-docker compose start nats && sleep 30
+docker compose start nats && docker compose up nats-init && sleep 30
 curl -s "$CTL/api/services" | jq -r '.services[] | "\(.name) \(.state)"'
 ```
 Expected: while NATS is down every service container stays `running` (none
-exits or restarts); after the start, the services are back to their states of
-setup#6 without a restart.
+exits or restarts) and `/api/services` shows `bus` `disconnected`; after the
+start, the services are back to their states of setup#6 without a restart
+(the `StartedAt` of each container, `docker inspect`, is unchanged).
 
 ### nf#5 Browsers and widths (UI)
 In the latest Chrome and the latest Firefox, open the viewer

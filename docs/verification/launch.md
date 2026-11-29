@@ -54,13 +54,15 @@ Expected: `429` (the window is in the NATS KV bucket, not in the process).
 ```sh
 docker compose stop nats
 curl -s -i -X POST "$API/launches" -H 'content-type: application/json' -d "$REF"
-docker compose start nats && sleep 15
+docker compose start nats && docker compose up nats-init && sleep 15
 curl -s -o /dev/null -w '%{http_code}\n' "$API/healthz"
 ```
 Expected: while NATS is stopped, status `503` with
 `content-type: application/problem+json`; after the start, `/healthz` answers
-`200` with no restart of api (`docker compose ps api` shows the same
-"Up ... " age as before).
+`200` with no restart of api (`docker inspect -f '{{.State.StartedAt}}'
+agent-team-demo-e2e-api-1` is the same before and after). On compose the
+restart of NATS also empties the launch window (see
+[setup.md](setup.md#shortcuts-used-by-the-other-chapters)).
 
 ### launch#7 A launch after the window is accepted
 At least 300 s after launch#1:
