@@ -1,0 +1,86 @@
+<?xml version="1.0"?>
+<!--
+  The gazebo-scene world (docs/design/gazebo-scene.md > Screens and states):
+  a ground plane and the ENU axes at the origin (x east red, y north green,
+  z up blue, 1 m each). No other models: the path is drawn on it as a marker
+  by gazebo_scene_marker_node. The GUI is Gazebo's default (with its
+  MarkerManager, which serves /marker).
+-->
+<sdf version="1.9">
+  <world name="gazebo_scene">
+    <!-- no physics (out of scope): the scene broadcaster alone feeds the GUI -->
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+
+    <scene>
+      <ambient>0.6 0.6 0.6 1</ambient>
+      <background>0.8 0.8 0.8 1</background>
+      <grid>true</grid>
+    </scene>
+
+    <light type="directional" name="sun">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 50 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>2000 2000</size>
+            </plane>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>2000 2000</size>
+            </plane>
+          </geometry>
+          <material>
+            <ambient>0.7 0.7 0.7 1</ambient>
+            <diffuse>0.7 0.7 0.7 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- ENU axes: visuals only, no collision; slightly above the ground -->
+    <model name="enu_axes">
+      <static>true</static>
+      <pose>0 0 0.01 0 0 0</pose>
+      <link name="link">
+        <visual name="x_east">
+          <pose>0.5 0 0 0 0 0</pose>
+          <geometry><box><size>1 0.02 0.02</size></box></geometry>
+          <material>
+            <ambient>1 0 0 1</ambient>
+            <diffuse>1 0 0 1</diffuse>
+          </material>
+        </visual>
+        <visual name="y_north">
+          <pose>0 0.5 0 0 0 0</pose>
+          <geometry><box><size>0.02 1 0.02</size></box></geometry>
+          <material>
+            <ambient>0 1 0 1</ambient>
+            <diffuse>0 1 0 1</diffuse>
+          </material>
+        </visual>
+        <visual name="z_up">
+          <pose>0 0 0.5 0 0 0</pose>
+          <geometry><box><size>0.02 0.02 1</size></box></geometry>
+          <material>
+            <ambient>0 0 1 1</ambient>
+            <diffuse>0 0 1 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>
