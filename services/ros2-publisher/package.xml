@@ -10,6 +10,9 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
 
   <depend>rclcpp</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>ros2_publisher_msgs</depend>
+  <!-- protobuf, cnats and nlohmann_json come from Conan (conanfile.py), not rosdep -->
 
   <test_depend>ament_cmake_gtest</test_depend>
 
