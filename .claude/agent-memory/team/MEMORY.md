@@ -1,1 +1,1 @@
-- [Compose verification runs](project_compose-verification-runs.md) — .env blocked (use --env-file), 30 min build, NATS restart drops streams, 300 s per launch
+- [Verification runs](project_compose-verification-runs.md) — compose/minikube: env file blocked, 30 min builds, minikube docker runtime, up.sh from root, hooks
