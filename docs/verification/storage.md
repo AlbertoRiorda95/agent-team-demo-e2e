@@ -39,6 +39,12 @@ Expected: 202; while PostgreSQL is stopped the history answers `503` and store
 is `degraded`; after the start, the row of `ID2` is `stored`, and store is
 `ok` again without a restart.
 
+On minikube (two store replicas): poll the store row every 5 s for up to 60 s
+after the `POST` instead of the single `sleep 5`, since a connection attempt to
+a Service without an endpoint can take about 10 s to fail; after the start,
+check every instance (`.instances[] | "\(.instance) \(.state)"`): each must be
+`ok` again.
+
 ### storage#4 The viewer's database user is read-only
 ```sh
 docker compose exec -T -e PGPASSWORD="$(grep ^VIZ_WEB_DB_PASSWORD= .env | cut -d= -f2)" postgres \

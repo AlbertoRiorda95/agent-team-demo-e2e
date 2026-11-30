@@ -7,7 +7,7 @@ Shortcuts: [setup.md](setup.md#shortcuts-used-by-the-other-chapters).
 
 On compose the control-web server uses the fake kubectl adapter: start and
 stop change only the simulated replicas. Real scaling is checked on minikube
-(the Kubernetes chapter, verification row 2).
+([k8s#5](kubernetes.md#k8s5-start-and-stop-scale-the-real-deployments)).
 
 The UI: `http://127.0.0.1:3002/` (the built UI served by the server).
 

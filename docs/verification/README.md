@@ -14,11 +14,15 @@ This folder belongs to the team role (`AGENTS.md` > How work is delegated);
 the software documentation is in `docs/software/` (writer).
 
 ## How to run the checks
-1. Bring the system up as in [setup.md](setup.md) (compose) and define the
-   shortcuts of [setup.md](setup.md#shortcuts-used-by-the-other-chapters).
+1. Bring the system up as in [setup.md](setup.md) (compose, or
+   [minikube](setup.md#minikube)) and define the shortcuts of
+   [setup.md](setup.md#shortcuts-used-by-the-other-chapters) (minikube:
+   [the minikube shortcuts](setup.md#shortcuts-on-minikube), with the table of
+   the minikube forms of the compose commands).
 2. Run the chapters in this order: [launch](launch.md),
    [propagation](propagation.md), [storage](storage.md), [ros2](ros2.md),
-   [viewer](viewer.md), [control](control.md), [non-functional](non-functional.md).
+   [viewer](viewer.md), [control](control.md), [non-functional](non-functional.md),
+   and on minikube [kubernetes](kubernetes.md).
    Every accepted launch opens the global 300 s window: the chapters say where
    to wait for it.
 3. Each step is a command (`curl`, `docker compose`, the `nats` CLI of
@@ -36,7 +40,7 @@ in its own task.
 ## Chapters
 | Chapter | Area |
 |---|---|
-| [setup.md](setup.md) | compose from zero, health, streams, heartbeats (minikube: row 2) |
+| [setup.md](setup.md) | compose and minikube from zero, health, streams, heartbeats |
 | [launch.md](launch.md) | `POST /launches`: 202, 422, 429, 503, the window |
 | [propagation.md](propagation.md) | closed-form accuracy, no lift-off, time limit |
 | [storage.md](storage.md) | storage, idempotency, PostgreSQL down, read-only user |
@@ -44,14 +48,14 @@ in its own task.
 | [viewer.md](viewer.md) | live, history, playback, states |
 | [control.md](control.md) | status, start/stop, config, write-only credentials |
 | [non-functional.md](non-functional.md) | JSON logs, secrets, invalid messages, outages, browsers, accessibility |
-| `kubernetes.md` | replicas, config at start-up, RBAC, Secrets, ingress, the 2 s latency: added by verification row 2 (#153) |
+| [kubernetes.md](kubernetes.md) | minikube only: replicas and work sharing, config at start-up, real Start/Stop, RBAC, Secrets, ingress, the 2 s latency |
 | `gazebo.md` | the Gazebo scene: added by gazebo-scene row 3 (#30) |
 
 ## Run records
 | Run | Commit | Result |
 |---|---|---|
 | [runs/2026-11-29-compose.md](runs/2026-11-29-compose.md) | `1fc8490` | 35 pass (5 API only), 2 fail (storage#1: no `trajectories.stored` on the stream; nf#1: store's non-JSON log lines), 7 not verified (UI, no browser) |
-| minikube | — | verification row 2 (#153) |
+| [runs/2026-11-29-minikube.md](runs/2026-11-29-minikube.md) | `8532889` | 42 pass (5 API only), 5 fail (setup#m1, setup#m2: `up.sh` with the containerd runtime and outside the repository root; storage#1, nf#1 as on compose; storage#3: a store replica stays `degraded`), 7 not verified (UI) |
 
 ## Traceability
 Test names: pytest `file::test`; GoogleTest `file Suite.Name`; JUnit
@@ -66,7 +70,7 @@ Environments: C = compose, M = minikube.
 | VR-2 | The accepted launch carries the propagation config snapshot | project.md flow 1 | auto `services/api/tests/test_launches.py::test_applied_config_is_the_snapshot`, `::test_refused_config_gives_the_defaults`, `services/api/tests/integration/test_nats_launches.py::test_applied_config_is_the_snapshot` (`api`); manual [control#4](control.md#control4-a-propagator-config-change-is-applied-and-kept-across-a-restart) | C, M |
 | VR-3 | Within 300 s of the last accepted launch: 429, `Retry-After`, remaining seconds in the body | project.md flow 1 | auto `services/api/tests/test_launches.py::test_second_launch_within_the_window_is_rate_limited`, `services/api/tests/test_domain.py::test_remaining_seconds_are_rounded_up_within_the_window`, `services/api/tests/integration/test_nats_launches.py::test_second_launch_within_the_window_is_rate_limited` (`api`); manual [launch#3](launch.md#launch3-a-second-launch-in-the-window-is-rejected-429) | C, M |
 | VR-4 | Rejected requests (429, 422, 503) do not restart the window | project.md flow 1 | auto `services/api/tests/test_launches.py::test_retry_after_decreases_and_rejected_requests_do_not_restart_the_window`, `::test_invalid_launch_does_not_touch_the_window`, `::test_publish_without_ack_releases_the_window`, `::test_publish_without_ack_leaves_an_earlier_window_as_it_was` (`api`); manual [launch#3](launch.md#launch3-a-second-launch-in-the-window-is-rejected-429) | C, M |
-| VR-5 | The window is global, in a NATS KV bucket: it survives restarts and is shared by replicas | project.md flow 1 | auto `services/api/tests/integration/test_nats_launches.py::test_two_instances_at_the_same_time_accept_exactly_one` (`api`); manual [launch#5](launch.md#launch5-the-window-survives-an-api-restart); replicas: `kubernetes.md` (row 2) | C, M |
+| VR-5 | The window is global, in a NATS KV bucket: it survives restarts and is shared by replicas | project.md flow 1 | auto `services/api/tests/integration/test_nats_launches.py::test_two_instances_at_the_same_time_accept_exactly_one` (`api`); manual [launch#5](launch.md#launch5-the-window-survives-an-api-restart); replicas: [k8s#2](kubernetes.md#k8s2-any-api-replica-answers-one-window-for-all-replicas) | C, M |
 | VR-6 | A wrong format gets 422 `application/problem+json` listing every bad field | project.md flow 1 | auto `services/api/tests/test_launches.py::test_invalid_launch_is_rejected_with_a_validation_problem`, `::test_malformed_body_is_rejected_with_a_validation_problem`, `::test_non_finite_number_is_rejected`, `::test_invalid_launch_inside_the_window_is_a_validation_problem`, `services/api/tests/integration/test_nats_launches.py::test_three_bad_fields_are_listed_and_nothing_is_published` (`api`); manual [launch#4](launch.md#launch4-a-wrong-format-lists-every-bad-field-422) | C, M |
 | VR-7 | NATS down: 503 to `POST /launches`, nothing accepted, recovery without restart | project.md > Integrations | auto `services/api/tests/test_launches.py::test_bus_down_answers_503_and_accepts_nothing`, `services/api/tests/integration/test_nats_launches.py::test_nats_outage_answers_503_and_recovers_without_restart`, `::test_publish_without_a_stream_answers_503_and_frees_the_window` (`api`); manual [launch#6](launch.md#launch6-nats-down-answers-503-and-recovers-without-a-restart) | C, M |
 | VR-8 | After the window a new launch is accepted | project.md flow 1 | auto `services/api/tests/test_launches.py::test_launch_exactly_at_the_end_of_the_window_is_accepted`, `services/api/tests/integration/test_nats_launches.py::test_a_new_launch_is_accepted_after_the_window` (`api`); manual [launch#7](launch.md#launch7-a-launch-after-the-window-is-accepted) | C, M |
@@ -86,7 +90,7 @@ Environments: C = compose, M = minikube.
 | VR-14 | store writes the launch and its samples in one transaction and publishes `trajectories.stored` | project.md flow 3; persistence.md | auto `StoreIntegrationTest.storesTheLaunchAndEverySampleThenConfirms`, `StoreIntegrationTest.theSampleCapIsStoredAndConfirmedWithinTenSeconds`, `MigrationTest.appliesEveryMigrationOnAnEmptyDatabase` (`store`); manual [storage#1](storage.md#storage1-a-computed-trajectory-is-stored-with-every-sample) | C, M |
 | VR-15 | Storage is idempotent on `launch_id` | project.md flow 3 | auto `StoreIntegrationTest.theSameMessageTwiceIsStoredOnceAndConfirmedTwice`, `StoreTrajectoryTest.storedAndDuplicateCarryTheStoredCount` (`store`); manual [storage#2](storage.md#storage2-one-launch-is-stored-once) | C, M |
 | VR-16 | PostgreSQL down: store does not ack (messages wait), recovers without restart; the history shows its error state | project.md > Integrations | auto `DatabaseOutageTest.aTrajectoryWaitsForTheDatabaseWithoutARestart`, `StoreServiceTest.unreachableDatabaseIsDegradedAndRetried`, `StoreTrajectoryTest.databaseFailuresAreRetryOrRejected` (`store`); `services/viz-web/server/test/integration/history.test.ts` › "answers 503 problem+json while PostgreSQL is stopped and keeps running" (`web`); `e2e/viz-web/ui.spec.ts` › "History: error state with Retry" (`ui`); manual [storage#3](storage.md#storage3-postgresql-down-the-trajectory-waits-then-is-stored), [viewer#7](viewer.md#viewer7-history-error-state) | C, M |
-| VR-17 | The viz-web server reads with its own read-only DB user | project.md flow 6 | auto `MigrationTest.aMemberOfTheReaderRoleReadsButCannotWrite` (`store`); `services/viz-web/server/test/integration/history.test.ts` › "denies INSERT, UPDATE and DELETE to the viz_web user on both tables of both prefixes" (`web`); manual [storage#4](storage.md#storage4-the-viewers-database-user-is-read-only); its own Secret: `kubernetes.md` (row 2) | C, M |
+| VR-17 | The viz-web server reads with its own read-only DB user | project.md flow 6 | auto `MigrationTest.aMemberOfTheReaderRoleReadsButCannotWrite` (`store`); `services/viz-web/server/test/integration/history.test.ts` › "denies INSERT, UPDATE and DELETE to the viz_web user on both tables of both prefixes" (`web`); manual [storage#4](storage.md#storage4-the-viewers-database-user-is-read-only); its own Secret: [k8s#7](kubernetes.md#k8s7-secrets-three-of-them-separate-db-credentials-no-value-anywhere) | C, M |
 | VR-18 | store owns the schema (Flyway); a new table prefix makes store create the tables; the viewer follows it | project.md > Domain model | auto `MigrationTest.aSecondPrefixMigratesItsOwnTablesNextToTheFirst`, `StoreConfigIntegrationTest.aNewPrefixGetsItsTablesAndTheNextTrajectories`, `ApplyStoreConfigTest.aNewPrefixIsMigratedSavedThenInForce` (`store`); `services/viz-web/server/test/integration/history.test.ts` › "reads demo_launches after a config.store.applied with prefix demo_, without a restart" (`web`); manual [control#7](control.md#control7-a-new-table-prefix-gets-its-tables) | C, M |
 
 ### ROS2 (project.md > Core flows 4)
@@ -109,7 +113,7 @@ Environments: C = compose, M = minikube.
 |---|---|---|---|---|
 | VR-26 | Per service: replicas from the kubectl adapter and the last heartbeat state, `unknown` after 15 s without one; table refreshed every 5 s | project.md flow 7, Screens; control-panel.md | auto `services/control-web/server/test/services.test.ts` › "lists the eight services in order, with the fake adapter and nothing heard yet", › "forgets an instance 15 s after its latest heartbeat: unknown, with the age still there", › "takes the worst state among the instances (down > degraded > ok) and its details"; `services/control-web/server/test/integration/nats.test.ts` › "shows a heartbeat sent on status.<service>" (`web`); `e2e/control-web/ui.spec.ts` › "${s.name}: layout, accessibility, screenshot" (`ui`); manual [control#1](control.md#control1-status-of-every-service), [control#2](control.md#control2-a-service-without-heartbeat-becomes-unknown-after-15-s) | C, M |
 | VR-27 | Every service sends `status.<service>` every 5 s | project.md > Domain model (ServiceStatus) | auto `services/api/tests/integration/test_nats_launches.py::test_heartbeat_every_five_seconds` (`api`); `nats_integration_test.cpp` `PropagatorOnNats.SendsAHeartbeatEveryFiveSeconds` (`propagator`); `Ros2PublisherOnNats.TheHeartbeatComesEvery5SecondsAndReportsTheTopic` (`ros2-publisher`); `StoreIntegrationTest.aHeartbeatEveryFiveSeconds` (`store`); `services/viz-web/server/test/integration/nats.test.ts` › "sends a status.viz-web heartbeat every 5 s (± 1 s)", `services/control-web/server/test/heartbeat.test.ts` › "sends one right away and then one every 5 s until stopped" (`web`); manual [setup#6](setup.md#setup6-every-service-sends-its-heartbeat) | C, M |
-| VR-28 | Start (scale to 1) and Stop (scale to 0) after a confirmation; PostgreSQL and NATS read-only; Kubernetes only through the kubectl adapter (fake in CI and compose); no cross-site request | project.md flow 7, Integrations | auto `services/control-web/server/test/services.test.ts` › "stops and starts a service with the fake adapter: 0/0 at the next read, then 1/1", › "answers 403 to a page of another site and scales nothing (no CSRF)"; `services/control-web/server/test/kubectl-cluster.test.ts` › "scales a deployment to 0 and to 1"; `services/control-web/tests/App.test.ts` › "Stop asks for confirmation and posts to the stop route" (`web`); `e2e/control-web/ui.spec.ts` › "Stop: Cancel changes nothing, Confirm posts and the row shows 0/0", › "read-only rows have no action" (`ui`); manual [control#3](control.md#control3-stop-and-start-with-confirmation-ui); real scaling: `kubernetes.md` (row 2) | C, M |
+| VR-28 | Start (scale to 1) and Stop (scale to 0) after a confirmation; PostgreSQL and NATS read-only; Kubernetes only through the kubectl adapter (fake in CI and compose); no cross-site request | project.md flow 7, Integrations | auto `services/control-web/server/test/services.test.ts` › "stops and starts a service with the fake adapter: 0/0 at the next read, then 1/1", › "answers 403 to a page of another site and scales nothing (no CSRF)"; `services/control-web/server/test/kubectl-cluster.test.ts` › "scales a deployment to 0 and to 1"; `services/control-web/tests/App.test.ts` › "Stop asks for confirmation and posts to the stop route" (`web`); `e2e/control-web/ui.spec.ts` › "Stop: Cancel changes nothing, Confirm posts and the row shows 0/0", › "read-only rows have no action" (`ui`); manual [control#3](control.md#control3-stop-and-start-with-confirmation-ui); real scaling: [k8s#5](kubernetes.md#k8s5-start-and-stop-scale-the-real-deployments) | C, M |
 | VR-29 | Config changes go on `config.<service>.set`; the service applies and confirms on `config.<service>.applied` | project.md flows 7, 8 | auto `services/control-web/server/test/integration/config.test.ts` › "sends a ConfigSet on config.propagator.set and answers once it is applied", › "answers 409 with the error of a refused store config" (`web`); `PropagatorOnNats.AValidConfigIsAppliedSavedAndInForceAfterARestart`, `PropagatorOnNats.AnInvalidOrStaleConfigIsRefusedAndTheConfigInForceKept` (`propagator`); `Ros2PublisherOnNats.ATopicSetIsAppliedAndTheNextTrajectoryGoesOnTheNewTopic` (`ros2-publisher`); `ApplyStoreConfigTest.versionRuleHigherAppliedEqualAcknowledgedLowerStale` (`store`); `e2e/control-web/config.spec.ts` › "propagator: inline validation, then Applied" (`ui`); manual [control#4](control.md#control4-a-propagator-config-change-is-applied-and-kept-across-a-restart), [ros2#2](ros2.md#ros22-with-a-ros2-domain-the-trajectory-is-on-trajectory) | C, M |
 | VR-30 | Each service saves the applied config to a local file and it survives a restart | project.md flow 8 | auto `config_test.cpp` `ConfigFile.SaveThenLoadGivesTheSameConfig` (`propagator`, `ros2-publisher`); `Ros2PublisherOnNats.AfterARestartTheSavedConfigIsInForceAndOnTheHeartbeat` (`ros2-publisher`); `StoreConfigIntegrationTest.aRestartUsesThePrefixAndTheCredentialsOfTheFile` (`store`); manual [control#4](control.md#control4-a-propagator-config-change-is-applied-and-kept-across-a-restart) | C, M |
 | VR-31 | The config form validates (ranges, sample cap, prefix pattern, ROS2 names) | project.md > Screens (Control) | auto `services/control-web/server/test/config.test.ts` › "propagator: ranges and the sample cap", › "store: the prefix pattern and the credentials pair", › "ros2-publisher: domain, peers and topic"; `services/control-web/tests/validation.test.ts` › "propagator: ranges and the 100000-sample cap" (`web`); `e2e/control-web/config.spec.ts` › "propagator: inline validation, then Applied" (`ui`); manual [control#5](control.md#control5-an-invalid-config-lists-every-bad-field-422) | C, M |
@@ -129,16 +133,17 @@ Environments: C = compose, M = minikube.
 | VR-41 | `GET /healthz` of api and the web servers for the Kubernetes probes | project.md > API surface, Decisions | auto `services/api/tests/test_healthz.py::test_healthz_is_ok_when_connected_to_nats`, `::test_healthz_is_degraded_without_nats` (`api`); `services/viz-web/server/test/healthz.test.ts` › "answers 200 ok with no failing dependency", `services/control-web/server/test/healthz.test.ts` › "answers 200 {\"status\":\"ok\"} as server/openapi.yaml says" (`web`); manual [setup#4](setup.md#setup4-health-endpoints) | C, M |
 
 ### Kubernetes (project.md > Users and roles, Integrations, Non-functional; M6)
-Manual procedures in `kubernetes.md`, written by verification row 2 (#153);
-until then these rows have no manual check on minikube and are not verified.
+Manual procedures in [kubernetes.md](kubernetes.md) and the minikube part of
+[setup.md](setup.md#minikube); no Kubernetes cluster runs in CI.
 | Id | Requirement | Source | Method | Env |
 |---|---|---|---|---|
-| VR-42 | From 202 to visible in the live view in under 2 s on minikube | project.md Non-functional | manual `kubernetes.md` (row 2); related auto `services/viz-web/server/test/integration/live.test.ts` › "sends a new trajectory to two connected clients within 500 ms" (`web`) | M |
-| VR-43 | Pipeline replicas with load balancing; one launch window across api replicas | project.md > Roadmap M6 | manual `kubernetes.md` (row 2); related auto `services/api/tests/integration/test_nats_launches.py::test_two_instances_at_the_same_time_accept_exactly_one` (`api`) | M |
-| VR-44 | The JetStream stream is the single config source: replicas read the latest set at start-up, the local file is a fallback | project.md flow 8 | auto `PropagatorOnNats.TheStreamSetIsInForceBeforeAnyLaunch`, `PropagatorOnNats.AnEmptyStreamFallsBackToTheLocalFile`, `PropagatorOnNats.ARefusedStreamSetKeepsTheLocalFileAndIsReported` (`propagator`); `StoreConfigIntegrationTest.theLatestSetOfTheStreamIsAppliedBeforeTheFirstTrajectory`, `StoreConfigIntegrationTest.anEmptyStreamFallsBackToTheLocalFile` (`store`); `Ros2PublisherOnNats.TheLatestSetOfTheStreamIsInForceBeforeTheFirstTrajectory`, `Ros2PublisherOnNats.WithNoSetInTheStreamTheLocalFileIsInForce`, `Ros2PublisherOnNats.ARefusedSetInTheStreamKeepsTheFileAndIsAPipelineError` (`ros2-publisher`); manual `kubernetes.md` (row 2) | M |
-| VR-45 | The control-web ServiceAccount may only get/list/watch deployments and pods and update `deployments/scale` in its namespace | project.md > Users and roles | manual `kubernetes.md` (row 2) | M (n/a on compose) |
-| VR-46 | DB credentials as Kubernetes Secrets; the viz-web read-only user has its own Secret; `STORE_CONFIG_KEY` from a Secret | project.md Non-functional (secrets) | manual `kubernetes.md` (row 2) | M (n/a on compose) |
-| VR-47 | Reachable only inside minikube and through the local ingress `trajectory.local` | project.md > Users and roles | manual `kubernetes.md` (row 2) | M (n/a on compose) |
+| VR-42 | From 202 to visible in the live view in under 2 s on minikube | project.md Non-functional | manual [k8s#9](kubernetes.md#k8s9-from-202-to-the-live-view-in-under-2-s); related auto `services/viz-web/server/test/integration/live.test.ts` › "sends a new trajectory to two connected clients within 500 ms" (`web`) | M |
+| VR-43 | Pipeline replicas with load balancing; one launch window across api replicas | project.md > Roadmap M6; kubernetes-deployment.md flows 3, 4 | manual [k8s#1](kubernetes.md#k8s1-default-replicas-and-their-annotation), [k8s#2](kubernetes.md#k8s2-any-api-replica-answers-one-window-for-all-replicas), [k8s#3](kubernetes.md#k8s3-work-sharing-ten-launches-a-propagator-pod-deleted-mid-run-none-lost); related auto `services/api/tests/integration/test_nats_launches.py::test_two_instances_at_the_same_time_accept_exactly_one` (`api`) | M |
+| VR-44 | The JetStream stream is the single config source: replicas read the latest set at start-up, the local file is a fallback | project.md flow 8 | auto `PropagatorOnNats.TheStreamSetIsInForceBeforeAnyLaunch`, `PropagatorOnNats.AnEmptyStreamFallsBackToTheLocalFile`, `PropagatorOnNats.ARefusedStreamSetKeepsTheLocalFileAndIsReported` (`propagator`); `StoreConfigIntegrationTest.theLatestSetOfTheStreamIsAppliedBeforeTheFirstTrajectory`, `StoreConfigIntegrationTest.anEmptyStreamFallsBackToTheLocalFile` (`store`); `Ros2PublisherOnNats.TheLatestSetOfTheStreamIsInForceBeforeTheFirstTrajectory`, `Ros2PublisherOnNats.WithNoSetInTheStreamTheLocalFileIsInForce`, `Ros2PublisherOnNats.ARefusedSetInTheStreamKeepsTheFileAndIsAPipelineError` (`ros2-publisher`); manual [k8s#4](kubernetes.md#k8s4-a-new-replica-and-a-restarted-pod-start-with-the-latest-config) | M |
+| VR-45 | The control-web ServiceAccount may only get/list/watch deployments, statefulsets and pods and update `deployments/scale` in its namespace; Start/Stop scale the real deployments | project.md > Users and roles, flow 7; kubernetes-deployment.md flow 6 | auto `services/control-web/server/test/kubectl-cluster.test.ts` › "scales a deployment to 0 and to 1" (`web`, fake `kubectl`); manual [k8s#6](kubernetes.md#k8s6-control-web-may-only-read-the-workloads-and-scale-deployments-in-its-namespace), [k8s#5](kubernetes.md#k8s5-start-and-stop-scale-the-real-deployments) | M (n/a on compose) |
+| VR-46 | DB credentials as Kubernetes Secrets; the viz-web read-only user has its own Secret; `STORE_CONFIG_KEY` from a Secret | project.md Non-functional (secrets) | manual [k8s#7](kubernetes.md#k8s7-secrets-three-of-them-separate-db-credentials-no-value-anywhere) | M (n/a on compose) |
+| VR-47 | Reachable only inside minikube and through the local ingress `trajectory.local` | project.md > Users and roles | manual [k8s#8](kubernetes.md#k8s8-reachable-only-inside-minikube-and-through-the-ingress), [setup#m4](setup.md#setupm4-the-hosts-resolve-to-the-ingress-health-endpoints) | M (n/a on compose) |
+| VR-48 | One script brings the whole system up on a fresh minikube, every pod ready; a second run changes nothing | project.md > Roadmap M6; kubernetes-deployment.md flow 1 | manual [setup#m2](setup.md#setupm2-bring-up-from-zero), [setup#m3](setup.md#setupm3-every-pod-is-ready-both-jobs-complete), [setup#m7](setup.md#setupm7-a-second-run-changes-nothing) | M (n/a on compose) |
 
 ## Known limits
 Listed, not fixed:
@@ -150,11 +155,20 @@ Listed, not fixed:
 - The UI tests run on Chromium only; Firefox is checked by hand (VR-38).
 - On compose JetStream is in memory: a NATS restart loses the streams, the
   launch window and the config history until `docker compose up nats-init`
-  creates the streams again (setup.md). Minikube keeps them (row 2).
+  creates the streams again (setup.md). Minikube keeps them on the NATS
+  volume.
+- Minikube runs one replica of NATS and of PostgreSQL, plain HTTP, no TLS
+  (kubernetes-deployment.md > Out of scope); the checks of
+  [kubernetes.md](kubernetes.md) need the docker container runtime
+  (setup#m1).
 
 ## Gaps
 Requirements without verification, or only partly verified. Each becomes its
 own task for the owning role; this document does not write tests.
+- VR-48 (bring-up on minikube), partial: no CI job renders and validates
+  `deploy/k8s/` yet (kubernetes-deployment row 7, `kustomize build` and
+  `kubeconform`), and nothing checks `up.sh` automatically; only setup#m2,
+  setup#m3, setup#m7 by hand. Owner: devops (`.github/workflows/`, `ci/`).
 - VR-39 (WCAG 2.2 AA), partial: the axe checks enable only the `wcag2a` and
   `wcag2aa` tags (WCAG 2.0 rules); the rules of WCAG 2.1 and 2.2 (`wcag21aa`,
   `wcag22aa`, for example target size) are not checked automatically, and the
@@ -162,5 +176,3 @@ own task for the owning role; this document does not write tests.
 - VR-36 (JSON logs), partial: no automated test asserts the log format of the
   viz-web and control-web servers; only the manual check nf#1 covers them.
   Owner: backend (`services/viz-web/server/`, `services/control-web/server/`).
-- VR-42 to VR-47 (Kubernetes): no manual procedure until verification row 2
-  (#153) writes `kubernetes.md`; that task covers them.
