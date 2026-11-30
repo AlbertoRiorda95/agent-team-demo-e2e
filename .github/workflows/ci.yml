@@ -32,6 +32,7 @@ jobs:
       ros2: ${{ steps.f.outputs.ros2 }}
       store: ${{ steps.f.outputs.store }}
       web: ${{ steps.f.outputs.web }}
+      k8s: ${{ steps.f.outputs.k8s }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -59,6 +60,7 @@ jobs:
           out propagator services/propagator/CMakeLists.txt      "$common|^proto/|^services/propagator/|^compose\.yml$|^deploy/nats/|^\.env\.example$"
           out ros2       services/ros2-publisher/package.xml     "$common|^proto/|^services/ros2-publisher/|^compose\.yml$|^deploy/nats/|^\.env\.example$"
           out store      services/store/gradlew                  "$common|^proto/|^services/store/"
+          out k8s        deploy/k8s/kustomization.yaml           "$common|^deploy/(k8s|nats)/|^proto/nats/"
           out web        package-lock.json                       "$common|^proto/|^(package(-lock)?\.json|services/(viz|control)-web/|libs/|packages/|docs/api/)"
 
   proto:
@@ -184,6 +186,17 @@ jobs:
           java-version: "25"
           cache: gradle
       - run: ./gradlew build    # compile, unit and Testcontainers tests (Docker is on the runner)
+
+  # The Kubernetes manifests: render and validate against the schemas, no cluster
+  k8s:
+    needs: changes
+    if: needs.changes.outputs.k8s == 'true'
+    runs-on: ubuntu-24.04    # kubectl is preinstalled
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - run: ./ci/install-scanners.sh kubeconform
+      - run: ./ci/k8s-validate.sh
 
   web:
     needs: changes
@@ -359,7 +372,7 @@ jobs:
   # or cancelled one fails it.
   ci-ok:
     if: always()
-    needs: [changes, proto, api, propagator, ros2-publisher, store, web, static-analysis, sbom-licenses, ui, vulnerabilities]
+    needs: [changes, proto, api, propagator, ros2-publisher, store, k8s, web, static-analysis, sbom-licenses, ui, vulnerabilities]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

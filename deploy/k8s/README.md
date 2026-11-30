@@ -116,3 +116,6 @@ To check it:
 - After a change to `deploy/nats/nats.conf` or `proto/nats/streams/`, run
   `deploy/k8s/sync.sh` and commit `generated/` (`sync.sh --check` fails when a copy is out of date).
 - Render without a cluster: `kubectl kustomize deploy/k8s`.
+- Validate as CI does (the `k8s` job): `ci/install-scanners.sh kubeconform`,
+  then `ci/k8s-validate.sh` (sync check, render, `kubeconform -strict`
+  against the Kubernetes 1.31 schemas; the output in `reports/k8s-rendered.yaml`).
