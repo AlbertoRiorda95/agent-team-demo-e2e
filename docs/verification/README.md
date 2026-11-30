@@ -57,6 +57,7 @@ in its own task.
 |---|---|---|
 | [runs/2026-11-29-compose.md](runs/2026-11-29-compose.md) | `1fc8490` | 35 pass (5 API only), 2 fail (storage#1: no `trajectories.stored` on the stream; nf#1: store's non-JSON log lines), 7 not verified (UI, no browser) |
 | [runs/2026-11-29-minikube.md](runs/2026-11-29-minikube.md) | `8532889` | 42 pass (5 API only), 5 fail (setup#m1, setup#m2: `up.sh` with the containerd runtime and outside the repository root; storage#1, nf#1 as on compose; storage#3: a store replica stays `degraded`), 7 not verified (UI) |
+| [runs/2026-11-30-compose.md](runs/2026-11-30-compose.md) | `04f7c8f` | Gazebo chapter only, on a virtual display (Xvfb): 9 pass (install, gazebo#1 to gazebo#8), 0 fail |
 
 ## Traceability
 Test names: pytest `file::test`; GoogleTest `file Suite.Name`; JUnit
