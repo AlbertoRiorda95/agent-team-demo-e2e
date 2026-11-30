@@ -1,1 +1,1 @@
-- [Verification runs](project_compose-verification-runs.md) — compose/minikube: env file blocked, 30 min builds, minikube docker runtime, up.sh from root, hooks
+- [Verification runs](project_compose-verification-runs.md) — compose/minikube/Gazebo-on-Xvfb: env file, base64 key, build times, minikube runtime, hooks

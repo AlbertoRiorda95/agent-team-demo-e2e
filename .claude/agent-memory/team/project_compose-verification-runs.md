@@ -1,6 +1,6 @@
 ---
 name: compose-verification-runs
-description: Practical facts for running the docs/verification/ checks on compose and minikube from an unattended CI runner (env file, build time, NATS restarts, launch window, minikube runtime, hooks)
+description: Practical facts for running the docs/verification/ checks on compose, minikube and the Gazebo scene (Xvfb) from an unattended CI runner (env file, build time, NATS restarts, launch window, minikube runtime, hooks)
 metadata:
   type: project
 ---
@@ -14,6 +14,13 @@ Facts learned in the compose run (issue #152) and the minikube run (issue #153),
 - Compose JetStream is tmpfs. A NATS restart loses the streams, the KV launch window and the CONFIG history, so run `docker compose up nats-init` after it. Minikube keeps them on the PVC.
 - Each accepted launch costs 300 s. On minikube, free the window between launches with `nats kv del launch_window last -f` from a nats-box pod. Plan the launches so that one launch covers several checks.
 - To run `ros2 topic echo` on compose, use a sibling container of the ros2-publisher image on `agent-team-demo-e2e_default`, with ROS_DOMAIN_ID=0 and ROS_HOME=/tmp/ros.
+- `STORE_CONFIG_KEY` must be `openssl rand -base64 32`. Hex makes control-web restart in a loop.
+- `ros2 topic echo` truncates arrays at 128 items. Use `--full-length` to count poses or samples.
+
+Gazebo chapter run (issue #30), 2026-11-30:
+- The Gazebo GUI renders on the runner under Xvfb. Run `sudo apt-get install -y xvfb x11-xserver-utils imagemagick xdotool`, then `Xvfb :99 -screen 0 1280x800x24 &`, `DISPLAY=:99`, and `xhost +local:`. Take screenshots with `import -window root f.png` and look at them with Read. Zoom out with `xdotool mousemove 290 550` followed by `click 5` repeated about 25 times.
+- The gazebo-scene image builds in about 6 min, while the full stack takes about 25. Check `--profile gazebo up --no-deps` (bad parameter, no DISPLAY) while the rest builds.
+- Changing ros2-publisher's domain through its config drops the latched trajectory, so send a new launch afterwards.
 
 **Why:** these cost time to rediscover, and the run has a limited time budget.
 **How to apply:** use these for any later verification re-run, the Gazebo chapter included. Check them against `compose.yml` and `deploy/k8s/` first, because they may have changed.
