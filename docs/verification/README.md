@@ -22,7 +22,8 @@ the software documentation is in `docs/software/` (writer).
 2. Run the chapters in this order: [launch](launch.md),
    [propagation](propagation.md), [storage](storage.md), [ros2](ros2.md),
    [viewer](viewer.md), [control](control.md), [non-functional](non-functional.md),
-   and on minikube [kubernetes](kubernetes.md).
+   on minikube [kubernetes](kubernetes.md), and for the Gazebo scene
+   (compose, profile `gazebo`) [gazebo](gazebo.md).
    Every accepted launch opens the global 300 s window: the chapters say where
    to wait for it.
 3. Each step is a command (`curl`, `docker compose`, the `nats` CLI of
@@ -49,7 +50,7 @@ in its own task.
 | [control.md](control.md) | status, start/stop, config, write-only credentials |
 | [non-functional.md](non-functional.md) | JSON logs, secrets, invalid messages, outages, browsers, accessibility |
 | [kubernetes.md](kubernetes.md) | minikube only: replicas and work sharing, config at start-up, real Start/Stop, RBAC, Secrets, ingress, the 2 s latency |
-| `gazebo.md` | the Gazebo scene: added by gazebo-scene row 3 (#30) |
+| [gazebo.md](gazebo.md) | compose profile `gazebo` only: install, configuration, start, the path of a launch in Gazebo, the bad parameter, no display |
 
 ## Run records
 | Run | Commit | Result |
@@ -60,7 +61,7 @@ in its own task.
 ## Traceability
 Test names: pytest `file::test`; GoogleTest `file Suite.Name`; JUnit
 `Class.method`; Vitest and Playwright `file` › "title". CI jobs: `api`,
-`propagator`, `ros2-publisher`, `store`, `web`, `ui` (`.github/workflows/ci.yml`).
+`propagator`, `ros2-publisher`, `gazebo-scene`, `store`, `web`, `ui` (`.github/workflows/ci.yml`).
 Environments: C = compose, M = minikube.
 
 ### Launch (project.md > Core flows 1)
@@ -144,6 +145,21 @@ Manual procedures in [kubernetes.md](kubernetes.md) and the minikube part of
 | VR-46 | DB credentials as Kubernetes Secrets; the viz-web read-only user has its own Secret; `STORE_CONFIG_KEY` from a Secret | project.md Non-functional (secrets) | manual [k8s#7](kubernetes.md#k8s7-secrets-three-of-them-separate-db-credentials-no-value-anywhere) | M (n/a on compose) |
 | VR-47 | Reachable only inside minikube and through the local ingress `trajectory.local` | project.md > Users and roles | manual [k8s#8](kubernetes.md#k8s8-reachable-only-inside-minikube-and-through-the-ingress), [setup#m4](setup.md#setupm4-the-hosts-resolve-to-the-ingress-health-endpoints) | M (n/a on compose) |
 | VR-48 | One script brings the whole system up on a fresh minikube, every pod ready; a second run changes nothing | project.md > Roadmap M6; kubernetes-deployment.md flow 1 | manual [setup#m2](setup.md#setupm2-bring-up-from-zero), [setup#m3](setup.md#setupm3-every-pod-is-ready-both-jobs-complete), [setup#m7](setup.md#setupm7-a-second-run-changes-nothing) | M (n/a on compose) |
+
+### Gazebo scene (gazebo-scene.md; compose profile `gazebo`)
+Manual procedures in [gazebo.md](gazebo.md), compose only (the scene is not
+deployed to minikube); Gazebo and its display are not in CI, by decision of the
+spec, so the window is checked only by hand.
+| Id | Requirement | Source | Method | Env |
+|---|---|---|---|---|
+| VR-49 | The path keeps samples 0, N, 2N... and always the last: N = 10 with 101 samples gives 0..100, with 105 it ends with 104 | gazebo-scene.md flow 3, Acceptance | auto `services/gazebo-scene/test/filter_test.cpp` `KeptIndices.With10And101SamplesKeeps0To100By10`, `KeptIndices.With10And105SamplesEndsWithTheLastSample`; `services/gazebo-scene/test/filter_node_test.cpp` `FilterNodeTest.PublishesTheKeptSamplesAsAPath` (`gazebo-scene`); manual [gazebo#4](gazebo.md#gazebo4-a-launch-shows-its-path) | C |
+| VR-50 | The path is a `nav_msgs/Path` on `/gazebo_scene/path`, frame `world`, one pose per kept sample (position from `x/y/z_m`, identity orientation, stamp from `t_s`) | gazebo-scene.md > Data and API | auto `services/gazebo-scene/test/filter_test.cpp` `ToPath.HasTheKeptSamplesAsPosesInFrameWorld`, `ToPath.TheStampOfAPoseIsItsTimeSinceTheLaunch` (`gazebo-scene`); manual [gazebo#4](gazebo.md#gazebo4-a-launch-shows-its-path) | C |
+| VR-51 | `keep_every_n` (default 10): 1 keeps every sample; 0 or a non-integer stops the node with a logged reason | gazebo-scene.md flows (Configuration), Acceptance | auto `services/gazebo-scene/test/filter_test.cpp` `KeptIndices.With1KeepsEverySample`, `KeptIndices.ZeroIsRefused`, `ParseKeepEveryN.AcceptsIntegersFrom1`, `ParseKeepEveryN.RefusesZeroAndNegativesWithTheReason`, `ParseKeepEveryN.RefusesWhatIsNotAnIntegerWithTheReason`; `services/gazebo-scene/test/filter_node_test.cpp` `FilterNodeTest.KeepEveryNDefaultsTo10`, `FilterNodeTest.KeepEveryNIsReadOnly`, `FilterNodeTest.WithKeepEveryN1EverySampleIsKept`, `FilterNodeTest.ABadKeepEveryNStopsTheNodeWithTheReason` (`gazebo-scene`); manual [gazebo#2](gazebo.md#gazebo2-start-the-scene), [gazebo#6](gazebo.md#gazebo6-keep_every_n--1-keeps-every-sample), [gazebo#7](gazebo.md#gazebo7-a-bad-keep_every_n-stops-the-scene) | C |
+| VR-52 | The incoming messages are not modified and no M5 topic is published | gazebo-scene.md > Out of scope, Acceptance | auto `services/gazebo-scene/test/filter_test.cpp` `ToPath.DoesNotModifyTheTrajectory`; `services/gazebo-scene/test/filter_node_test.cpp` `FilterNodeTest.TheIncomingTrajectoryIsNotModified`, `FilterNodeTest.PublishesOnlyThePathTopic` (`gazebo-scene`) | C |
+| VR-53 | Edge cases: fewer samples than N gives first and last; one sample gives one pose, logged; an unreadable message is logged and dropped and the shown path stays; a late subscriber gets the latest path | gazebo-scene.md > Edge cases | auto `services/gazebo-scene/test/filter_test.cpp` `KeptIndices.FewerSamplesThanNKeepsFirstAndLast`, `KeptIndices.ExactlyNSamplesKeepsFirstAndLast`, `KeptIndices.OneSampleKeepsIt`, `KeptIndices.NoSamplesKeepsNothing`, `ToPath.AOneSampleTrajectoryIsAPathOfOnePose`, `UnreadableReason.AValidTrajectoryIsReadable`, `UnreadableReason.NoSamples`, `UnreadableReason.APositionThatIsNotFinite`, `UnreadableReason.ATimeThatIsNotFiniteOrNegative`; `services/gazebo-scene/test/filter_node_test.cpp` `FilterNodeTest.AOneSampleTrajectoryIsAPathOfOnePose`, `FilterNodeTest.AnUnreadableTrajectoryIsDroppedAndThePathStays`, `FilterNodeTest.ALateSubscriberGetsTheLatestPath` (`gazebo-scene`) | C |
+| VR-54 | `docker compose up` without the profile does not start gazebo-scene; `--profile gazebo up` starts it next to ros2-publisher, with an empty world (ground, axes) until a trajectory arrives | gazebo-scene.md flow 1, Acceptance | manual [gazebo#1](gazebo.md#gazebo1-the-profile-is-off-by-default), [gazebo#2](gazebo.md#gazebo2-start-the-scene), [gazebo#3](gazebo.md#gazebo3-the-empty-world) | C |
+| VR-55 | A `POST /launches` shows its path in Gazebo; the next launch's path replaces it | gazebo-scene.md flows 2-4, Acceptance | manual [gazebo#4](gazebo.md#gazebo4-a-launch-shows-its-path), [gazebo#5](gazebo.md#gazebo5-the-next-launch-replaces-the-path); related auto `services/gazebo-scene/test/path_marker_test.cpp` `ToMarker.IsALineStripThroughThePoses`, `ToMarker.EveryPathHasTheSameNamespaceAndIdSoItReplacesThePrevious` (`gazebo-scene`) | C |
+| VR-56 | No display on the host: the container exits with a log naming `DISPLAY` | gazebo-scene.md > Edge cases | manual [gazebo#8](gazebo.md#gazebo8-without-a-display-the-scene-does-not-start) | C |
 
 ## Known limits
 Listed, not fixed:
