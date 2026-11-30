@@ -30,6 +30,7 @@ jobs:
       api: ${{ steps.f.outputs.api }}
       propagator: ${{ steps.f.outputs.propagator }}
       ros2: ${{ steps.f.outputs.ros2 }}
+      gazebo: ${{ steps.f.outputs.gazebo }}
       store: ${{ steps.f.outputs.store }}
       web: ${{ steps.f.outputs.web }}
       k8s: ${{ steps.f.outputs.k8s }}
@@ -59,6 +60,7 @@ jobs:
           out api        services/api/pyproject.toml             "$common|^proto/|^services/api/"
           out propagator services/propagator/CMakeLists.txt      "$common|^proto/|^services/propagator/|^compose\.yml$|^deploy/nats/|^\.env\.example$"
           out ros2       services/ros2-publisher/package.xml     "$common|^proto/|^services/ros2-publisher/|^compose\.yml$|^deploy/nats/|^\.env\.example$"
+          out gazebo     services/gazebo-scene/package.xml       "$common|^services/gazebo-scene/|^services/ros2-publisher/msg/"
           out store      services/store/gradlew                  "$common|^proto/|^services/store/"
           out k8s        deploy/k8s/kustomization.yaml           "$common|^deploy/(k8s|nats)/|^proto/nats/"
           out web        package-lock.json                       "$common|^proto/|^(package(-lock)?\.json|services/(viz|control)-web/|libs/|packages/|docs/api/)"
@@ -169,6 +171,24 @@ jobs:
       - name: Stop NATS
         if: always()
         run: ./ci/nats-test.sh down
+
+  # The filter node's unit tests (docs/design/gazebo-scene.md > Test seams):
+  # gazebo_scene with ros2_publisher_msgs, in ros:jazzy (ros-base) pinned by
+  # digest, the build image of the Dockerfile. No Gazebo, no display: the
+  # script installs the build and test dependencies only.
+  gazebo-scene:
+    needs: changes
+    if: needs.changes.outputs.gazebo == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Build and test
+        run: >-
+          docker run --rm
+          -v "$GITHUB_WORKSPACE:/ws:ro" -w /ws
+          ros:jazzy@sha256:5147d3ae250ce754afd399f6bfec15b33dd4e473ca357e30432a3182031bfad6
+          ci/gazebo-scene.sh test
 
   store:
     needs: changes
@@ -372,7 +392,7 @@ jobs:
   # or cancelled one fails it.
   ci-ok:
     if: always()
-    needs: [changes, proto, api, propagator, ros2-publisher, store, k8s, web, static-analysis, sbom-licenses, ui, vulnerabilities]
+    needs: [changes, proto, api, propagator, ros2-publisher, gazebo-scene, store, k8s, web, static-analysis, sbom-licenses, ui, vulnerabilities]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

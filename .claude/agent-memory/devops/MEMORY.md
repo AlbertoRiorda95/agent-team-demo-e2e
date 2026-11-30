@@ -7,3 +7,4 @@
 - [k8s base](project_k8s-base.md) — deploy/k8s: sync.sh --check; Jobs immutable; up.sh checksum overlay; PVCs die with namespace; offline tests
 - [ros2 conan colcon](project_ros2-conan-colcon.md) — ci/ros2-publisher.sh shared by CI+Dockerfile; conan venv off PATH; docker run not container job
 - [Registry 429 flake](project_registry-429-flake.md) — red vulnerabilities job from Maven Central 429, not a CVE; agent cannot rerun jobs; build retry in build-images.sh
+- [gazebo image](project_gazebo-image.md) — GZ_PARTITION for nameless uid; Xvfb sidecar smoke test; rosdep without exec deps in CI

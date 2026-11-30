@@ -13,6 +13,7 @@ Polyglot monorepo:
 - `services/api`: Python 3.12, FastAPI, uv, pytest, ruff, mypy.
 - `services/propagator`: C++20, CMake + Conan 2, GoogleTest, clang-format, clang-tidy.
 - `services/ros2-publisher`: C++20, ROS2 Jazzy, colcon.
+- `services/gazebo-scene`: C++20, ROS2 Jazzy, colcon, Gazebo Harmonic (compose profile `gazebo`, not in minikube).
 - `services/store`: Java 25, Gradle (wrapper), JUnit 5 + Testcontainers, Flyway, PostgreSQL.
 - `services/viz-web`: Vue 3 + Vite + Three.js UI and a Node 24 server (NATS live view pushed over SSE, PostgreSQL history with a read-only user).
 - `services/control-web`: Vue 3 + Vite UI and a Node 24 server (status, kubectl start/stop, config).
@@ -33,6 +34,7 @@ Run them from the repository root unless a folder is given.
   - api: `cd services/api && uv run pytest` (one file: `uv run pytest tests/test_x.py`)
   - propagator: `cd services/propagator && cmake --preset release && cmake --build --preset release && ctest --preset release`
   - ros2-publisher: `cd services/ros2-publisher && colcon build && colcon test && colcon test-result --verbose`
+  - gazebo-scene: `ci/gazebo-scene.sh test` in a ROS2 Jazzy container (as the CI `gazebo-scene` job; the workspace steps are in `services/gazebo-scene/README.md`)
   - store: `cd services/store && ./gradlew test` (one class: `./gradlew test --tests '<Class>'`)
   - web apps, proto lib: `npm test --workspaces --if-present` (one app: `npm test -w @agent-team-demo-e2e/viz-web`; one file: `npx vitest run <file>`)
   - UI: `npx playwright test`
@@ -53,7 +55,7 @@ Route by file boundary, not by topic:
 - `services/viz-web/`, `services/control-web/` except their `server/` folders, `packages/ui-tokens/`, `e2e/` → frontend
 <!-- agent-team:end -->
 <!-- agent-team:if role_backend -->
-- `services/api/`, `services/propagator/`, `services/ros2-publisher/`, `services/store/` (with its migrations), `services/viz-web/server/`, `services/control-web/server/`, `proto/`, `libs/trajectory-proto/`, `docs/api/` → backend
+- `services/api/`, `services/propagator/`, `services/ros2-publisher/`, `services/gazebo-scene/`, `services/store/` (with its migrations), `services/viz-web/server/`, `services/control-web/server/`, `proto/`, `libs/trajectory-proto/`, `docs/api/` → backend
 <!-- agent-team:end -->
 <!-- agent-team:if role_designer -->
 - `docs/design/`, UI review → designer
@@ -77,6 +79,7 @@ its text starts with the service's name in brackets (`[api] ...`).
 | api | `services/api/` | Python 3.12 | `docs/api/openapi.yaml` (REST in), `proto/` (NATS out) |
 | propagator | `services/propagator/` | C++20 | `proto/` (NATS in and out) |
 | ros2-publisher | `services/ros2-publisher/` | C++20, ROS2 Jazzy | `proto/` (NATS in), its ROS2 messages (`services/ros2-publisher/msg/`) |
+| gazebo-scene | `services/gazebo-scene/` | C++20, ROS2 Jazzy, Gazebo Harmonic | its output topic `/gazebo_scene/path` (`services/gazebo-scene/README.md`); reads the ROS2 messages of ros2-publisher (ROS2 in) |
 | store | `services/store/` | Java 25 | `proto/` (NATS in), the database schema (`services/store/src/main/resources/db/migration/`) |
 | viz-web | `services/viz-web/` | Vue 3, Node 24 | `proto/` through `libs/trajectory-proto` (NATS in), its server API (`services/viz-web/server/openapi.yaml`), the database schema (read only) |
 | control-web | `services/control-web/` | Vue 3, Node 24 | its server API (`services/control-web/server/openapi.yaml`) |

@@ -1,0 +1,10 @@
+# Context is the repository root: send only what services/gazebo-scene/Dockerfile copies.
+*
+!ci/gazebo-scene.sh
+!services/ros2-publisher/msg/
+!services/gazebo-scene/package.xml
+!services/gazebo-scene/CMakeLists.txt
+!services/gazebo-scene/include/
+!services/gazebo-scene/src/
+!services/gazebo-scene/launch/
+!services/gazebo-scene/worlds/

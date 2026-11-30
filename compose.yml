@@ -255,6 +255,46 @@ services:
           cpus: "0.5"
           memory: 256M
 
+  # The Gazebo scene (docs/design/gazebo-scene.md): off by default, started
+  # only with `docker compose --profile gazebo up`. It opens Gazebo's window on
+  # the host display (X11): DISPLAY from the shell, the X socket mounted, and
+  # the X server must accept local clients of another uid (the container runs
+  # as 10001): `xhost +local:` on the host before, `xhost -local:` after.
+  # Reads only the ROS2 trajectories of ros2-publisher, on the same
+  # ROS_DOMAIN_ID; no NATS, no PostgreSQL, no port.
+  gazebo-scene:
+    <<: *hardening
+    profiles: [gazebo]
+    build:
+      context: .
+      dockerfile: services/gazebo-scene/Dockerfile
+    read_only: true
+    environment:
+      # required: without it the container exits with a log naming DISPLAY
+      DISPLAY: ${DISPLAY:-}
+      # one sample every N, and the last one (integer >= 1)
+      GAZEBO_SCENE_KEEP_EVERY_N: ${GAZEBO_SCENE_KEEP_EVERY_N:-10}
+      # the same ROS2 network as ros2-publisher (the dotenv file)
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-}
+      ROS_STATIC_PEERS: ${ROS_STATIC_PEERS:-}
+    volumes:
+      - type: bind
+        source: /tmp/.X11-unix
+        target: /tmp/.X11-unix
+        read_only: true
+    tmpfs:
+      - /tmp                     # ROS_HOME=/tmp/ros, HOME=/tmp/gazebo-scene (Gazebo's and Qt's files)
+    depends_on:
+      - ros2-publisher
+    # a node or Gazebo that exits stops the launch: restart only on failure,
+    # so a missing DISPLAY or a bad keep_every_n is not retried forever
+    restart: on-failure:3
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 2G
+
   store:
     <<: *hardening
     build:
