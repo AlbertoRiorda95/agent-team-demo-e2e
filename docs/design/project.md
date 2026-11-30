@@ -1,6 +1,6 @@
 ---
 ready: yes
-updated: 2026-11-20
+updated: 2026-11-30
 ---
 
 # agent-team-demo-e2e — project design
@@ -162,6 +162,8 @@ data first, no decoration. Details in the design-system skill.
 | M4 Control | control-panel (status, start/stop through a kubectl adapter faked in CI, config changes over the config queue) |
 | M5 ROS2 | ros2-publishing (C++ ROS2 Jazzy publisher; stays up and reports it when no ROS2 network is configured) |
 | M6 Kubernetes and verification | kubernetes-deployment (minikube manifests, replicas with load balancing, single config source, ServiceAccount for kubectl, DB credentials as Secrets); verification (the verification document, a team task, not a writer task) |
+| M8 Export | trajectory-export (download a stored trajectory as CSV or JSON from the history view; one endpoint of the viz-web server, read-only DB user) |
+| M9 Compare | trajectory-compare (overlay two stored trajectories in the history view, each with its own color and readout) |
 | Later | playback-interpolation; gazebo-scene |
 
 The compose file of M0 grows with each milestone: every spec adds the services and settings it needs.
