@@ -27,3 +27,5 @@ install/
 log/
 # buf generate output of buf.gen.yaml (each service generates its own)
 /gen/
+# drafts of PR descriptions and comments written by the agents in CI (--body-file)
+.agent-tmp/

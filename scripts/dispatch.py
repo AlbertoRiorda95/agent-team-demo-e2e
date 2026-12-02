@@ -8,9 +8,13 @@ pipeline on GitLab, a command of yours (for example an orchestrator), or a
 printed instruction.
 
   1. Scope: the first open milestone (M0, M1, ...) that still has open task
-     issues, the one given with --milestone, or all of them with --all.
+     issues, the one given with --milestone, or all of them with --all. A
+     milestone before it with "Design:" issues still open stops the plan there:
+     nothing starts until it is designed (or its "Design:" issues are closed).
   2. Running: open issues already marked agent:<role>. A slot frees when the
-     issue closes, that is when its work is merged.
+     issue closes, that is when its work is merged. Requests (the request
+     label) and the on-demand roles take no slot: they are listed apart, to be
+     closed once their comment is read.
   3. Check each task against its spec on the main branch (origin's default
      branch after a fetch; the current commit without a remote). It waits while
      the spec is not merged there (issues can be created from a design branch
@@ -23,7 +27,9 @@ printed instruction.
 
 Open "Design:" issues and issues without a role are not tasks: the plan lists
 how many are open up to the scope's milestone, with the command that turns them
-into tasks, so a milestone without tasks yet is never skipped silently.
+into tasks, so a milestone without tasks yet is never skipped silently. A
+feature or split issue whose sub-issues are all closed is listed too: --apply
+closes it, where the tracker can.
 
 It never starts optimizer or security (on-demand roles), issues marked `hold`,
 "Design:" issues, or issues without a role. Without --apply it only prints the
@@ -105,6 +111,29 @@ class SpecCheck:
         return None
 
 
+def side_run(issue):
+    """A request or an on-demand role: it ends with a comment and takes no slot of the milestone's tasks."""
+    role = core.role_of(issue) or next((l[6:] for l in issue.labels if l.startswith("agent:")), "")
+    return core.REQUEST in issue.labels or role in core.ON_DEMAND
+
+
+def finished_parents(issues, trk):
+    """Open feature or split issues whose sub-issues are all closed: nothing is left to do on them."""
+    out = []
+    for i in issues:
+        if not i.open or core.started(i) or core.role_of(i) or i.title.startswith("Design:"):
+            continue
+        try:
+            kids = trk.children(i)
+        except core.Unsupported:
+            return []
+        except core.TrackerError:
+            continue
+        if kids and not any(k.open for k in kids):
+            out.append(i)
+    return out
+
+
 def plan(issues, trk, per_role, max_total, milestone=None, all_ms=False, specs_now=None):
     index, by_key = {}, {}
     for i in issues:
@@ -119,9 +148,19 @@ def plan(issues, trk, per_role, max_total, milestone=None, all_ms=False, specs_n
     else:
         with_ms = sorted({i.milestone for i in tasks if i.milestone}, key=core.ms_key)
         first = with_ms[0] if with_ms else None
+        designs = [i for i in issues if i.open and i.title.startswith("Design:") and i.milestone
+                   and (first is None or core.ms_key(i.milestone) < core.ms_key(first))]
+        if designs:
+            # an earlier milestone is not designed yet: never jump ahead of it
+            first = min((i.milestone for i in designs), key=core.ms_key)
+            label = f"milestone {first}"
+            running = [i for i in issues if i.open and core.started(i) and not side_run(i)]
+            return label, running, [], [], [(i, "design it first: /agent-team:design-studio, then "
+                                                 "/agent-team:create-issues (close it if obsolete)")
+                                            for i in designs if i.milestone == first]
         scope = [i for i in tasks if i.milestone == first]
         label = f"milestone {first}" if first else "issues without a milestone" if scope else "no task issues"
-    running = [i for i in issues if i.open and core.started(i)]
+    running = [i for i in issues if i.open and core.started(i) and not side_run(i)]
     # slots per role, and per service in a monorepo ("[orders]" tasks): a task
     # without a service may touch any, so it shares the slot with all of them
     busy = {}
@@ -222,6 +261,16 @@ def main():
              f"Limits: {a.per_role} per role, {a.max} in total."]
     lines.append(f"\nRunning ({len(running)}):" if running else "\nRunning: none.")
     lines += [f"  {i.id}  {i.title}" for i in running]
+    side = [i for i in issues if i.open and core.started(i) and side_run(i)]
+    if side:
+        lines.append(f"\nRequests and on-demand runs still open, taking no slot ({len(side)}): "
+                     "close them once their comment is read.")
+        lines += [f"  {i.id}  {i.title}" for i in side]
+    done_parents = finished_parents(issues, trk)
+    if done_parents:
+        lines.append(f"\nEvery sub-issue closed ({len(done_parents)}): "
+                     f"{'closing' if a.apply else 'close'} the parent issue.")
+        lines += [f"  {i.id}  {i.title}" for i in done_parents]
     if now.updates:
         lines.append(f"\n{'Updating' if a.apply else 'Would update'} from the spec on {now.ref} ({len(now.updates)}):")
         lines += [f"  {i.id}  {i.title}" for i, _ in now.updates]
@@ -248,7 +297,7 @@ def main():
     if a.expect and a.expect != pid:
         print(f"\nThe plan changed since {a.expect} (now {pid}): nothing started. Look at it again.", file=sys.stderr)
         return 3
-    if a.ask and (start or now.updates):
+    if a.ask and (start or now.updates or done_parents):
         try:
             a.apply = input("\nApply this plan? [y/N] ").strip().lower() in ("y", "yes", "s", "si", "sì")
         except EOFError:
@@ -256,6 +305,14 @@ def main():
     if not a.apply:
         return 0
     failed = 0
+    for i in done_parents:
+        try:
+            trk.close_issue(i, "Every sub-issue is closed: closed by scripts/dispatch.py.")
+        except core.Unsupported:
+            print(f"{i.id}: close it by hand (the tracker adapter cannot close issues)", file=sys.stderr)
+        except core.TrackerError as e:
+            failed += 1
+            print(f"could not close {i.id}: {e}", file=sys.stderr)
     for i, deps in now.updates:
         try:
             trk.edit_issue(i, i.title, i.body)

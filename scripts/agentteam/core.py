@@ -14,6 +14,7 @@ import urllib.request
 ROLES = {"designer", "frontend", "backend", "optimizer", "devops", "security", "writer"}
 ON_DEMAND = {"optimizer", "security", "writer"}
 HOLD = "hold"
+REQUEST = "request"
 MARK_CREATED = "created-by: scripts/create-issues.py"
 
 
@@ -128,6 +129,10 @@ class Tracker:
 
     def comment(self, issue, body):
         raise Unsupported("comments")
+
+    def close_issue(self, issue, comment):
+        """Close as completed, with a comment saying why."""
+        raise Unsupported("closing issues")
 
     def add_label(self, issue, label):
         raise Unsupported("labels")

@@ -75,6 +75,9 @@ class Adapter(core.Tracker):
             self.link_child(parent, issue)
         return issue
 
+    def close_issue(self, issue, comment):
+        core.run(["gh", "issue", "close", issue.number, "-R", self.repo, "--reason", "completed", "--comment", comment])
+
     def set_milestone(self, issue, milestone_ref):
         self.api("-X", "PATCH", f"repos/{self.repo}/issues/{issue.ref}", "-F", f"milestone={milestone_ref}")
 

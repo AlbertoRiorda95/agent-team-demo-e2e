@@ -6,12 +6,14 @@ means "everything", which is how the full template looks):
 
   "harnesses": ["claude", "codex"],   claude | opencode | codex; the first one leads
   "ci": "github",                     github | gitlab | both | none
+  "project_ci": "template",           template (the template's ci.yml) | own (your CI;
+                                      the template adds only security.yml next to it)
   "tracker": "github",                see config.py; "none" for no issue tracker
   "roles": ["designer", "frontend", "backend", "devops", "optimizer", "security", "writer"],
   "features": ["ci-agents", "team-tasks", "split", "dispatch", "spec-sync", "litellm"]
 
 scripts/agentteam/components.json maps template paths to expressions over tags
-(harness_codex, lead_claude, ci_github, tracker_jira, issues, role_security,
+(harness_codex, lead_claude, ci_github, own_ci, tracker_jira, issues, role_security,
 team_tasks, ...). A file is installed when its expression is true. Inside a
 file, a block between a comment line "agent-team:if <expr>" (after #, <!-- or
 //) and a comment line "agent-team:end" is kept only when <expr> is true. JSON files can
@@ -33,6 +35,7 @@ HARNESSES = ("claude", "opencode", "codex")
 CIS = ("github", "gitlab")
 TRACKERS = ("github", "gitlab", "local", "jira", "linear", "redmine")
 ROLES = ("designer", "frontend", "backend", "devops", "optimizer", "security", "writer")
+PROJECT_CIS = ("template", "own")
 FEATURES = ("ci-agents", "team-tasks", "split", "dispatch", "spec-sync", "litellm")
 RETIRED = {"guide"}   # features of older templates: accepted and ignored
 LEAD = "claude"
@@ -66,6 +69,9 @@ def resolve(cfg):
     if ci not in CIS + ("both", "none"):
         raise ProfileError(f"ci: {ci!r} (use github, gitlab, both or none)")
     cis = list(CIS) if ci == "both" else ([] if ci == "none" else [ci])
+    project_ci = cfg.get("project_ci", "template")
+    if project_ci not in PROJECT_CIS:
+        raise ProfileError(f"project_ci: {project_ci!r} (use template or own)")
     tracker = cfg.get("tracker", "auto")
     if tracker == "auto":
         trackers = (cis + ["local"]) if "harnesses" in cfg else list(TRACKERS)
@@ -75,7 +81,8 @@ def resolve(cfg):
         trackers = [tracker]
     else:
         raise ProfileError(f"tracker: {tracker!r}")
-    return {"harnesses": harnesses, "lead": harnesses[0], "ci": cis, "trackers": trackers,
+    return {"harnesses": harnesses, "lead": harnesses[0], "ci": cis, "project_ci": project_ci,
+            "trackers": trackers,
             "roles": _list(cfg, "roles", ROLES), "features": _list(cfg, "features", FEATURES)}
 
 
@@ -83,6 +90,8 @@ def tags(cfg):
     p = resolve(cfg)
     t = {f"harness_{h}" for h in p["harnesses"]} | {f"lead_{p['lead']}"}
     t |= {f"ci_{c}" for c in p["ci"]} | {f"tracker_{x}" for x in p["trackers"]}
+    if p["project_ci"] == "own":
+        t.add("own_ci")
     t |= {f"role_{r}" for r in p["roles"]} | {f.replace("-", "_") for f in p["features"]}
     if p["trackers"]:
         t.add("issues")
@@ -92,7 +101,7 @@ def tags(cfg):
 def known_tags():
     return ({f"harness_{h}" for h in HARNESSES} | {f"lead_{h}" for h in HARNESSES} | {f"ci_{c}" for c in CIS}
             | {f"tracker_{x}" for x in TRACKERS} | {f"role_{r}" for r in ROLES}
-            | {f.replace("-", "_") for f in FEATURES} | {"issues"})
+            | {f.replace("-", "_") for f in FEATURES} | {"issues", "own_ci"})
 
 
 def evaluate(expr, active):
@@ -230,6 +239,7 @@ def render_tree(src, dst, cfg):
 
 def describe(cfg):
     p = resolve(cfg)
-    return (f"harnesses {', '.join(p['harnesses'])} (lead {p['lead']}); CI {', '.join(p['ci']) or 'none'}; "
+    return (f"harnesses {', '.join(p['harnesses'])} (lead {p['lead']}); CI {', '.join(p['ci']) or 'none'}"
+            f"{' (own project CI)' if p['project_ci'] == 'own' else ''}; "
             f"tracker {', '.join(p['trackers']) or 'none'}; roles {', '.join(p['roles'])}; "
             f"features {', '.join(p['features']) or 'none'}")

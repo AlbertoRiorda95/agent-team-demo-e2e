@@ -1,6 +1,8 @@
 # .github/workflows/ci.yml: the project's CI. It checks every PR, whoever
 # wrote it (you or an agent): build, test, static analysis, SBOM and licenses,
-# vulnerabilities.
+# vulnerabilities. Every week it also scans `main` again (schedule): a
+# vulnerability published after the merge fails the scan, and the security-alert
+# job opens an issue (or comments on the open one).
 # CUSTOMIZE: the toolchain and the commands of your stack (SETUP.md fills them in).
 # Actions are pinned to a commit SHA; the comment says which release it is.
 name: CI
@@ -8,6 +10,11 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The weekly scan of main (static analysis, SBOM, vulnerabilities): the build and
+  # the tests do not run. GitHub turns off the schedule of a public repository
+  # after 60 days without activity; the Actions tab turns it back on.
+  schedule:
+    - cron: "17 6 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -15,11 +22,12 @@ permissions:
   packages: read     # the team's packages on GitHub Packages (ci/registry.sh)
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}   # a push to main never cancels the weekly scan
   cancel-in-progress: true
 
 jobs:
   build-test:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -90,6 +98,7 @@ jobs:
   # UI tests: run only when playwright.config.ts exists (rename the .example).
   # Report and screenshots per viewport are kept as the "ui-report" artifact.
   ui:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -159,6 +168,7 @@ jobs:
   # ci/reference.sh. Kept as an artifact, not committed: the writer's documents
   # link to it. Add a Pages deploy here if you want it published.
   reference-docs:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -204,3 +214,42 @@ jobs:
         run: |
           echo "Results: $RESULTS"
           case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac
+
+  # The weekly scan found something: an issue with the security-scan label, or a
+  # comment on the open one, so that the failure does not wait for the next PR.
+  # It becomes tasks for the roles that own the fix; nobody weakens the check.
+  security-alert:
+    if: always() && github.event_name == 'schedule'
+    needs: [static-analysis, sbom-licenses, vulnerabilities]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          echo "Results: $RESULTS"
+          open=$(gh issue list --label security-scan --state open --json number --jq '.[0].number // empty')
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) ;;
+            *) [ -z "$open" ] || gh issue comment "$open" --body "The weekly scan passes again: $RUN"
+               exit 0 ;;
+          esac
+          body="The weekly security scan of main failed: $RUN
+
+          Jobs (static-analysis, sbom-licenses, vulnerabilities): $RESULTS
+          The reports are the run's artifacts. Each finding is fixed by the role that
+          owns the code, as a task; ignore rules or a weaker policy need the user's
+          approval in the merge request (docs/agents/ci.md)."
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh label create security-scan --color b60205 \
+              --description "The weekly security scan of main failed" --force
+            gh issue create --title "Weekly security scan failed" --label security-scan --body "$body"
+          fi

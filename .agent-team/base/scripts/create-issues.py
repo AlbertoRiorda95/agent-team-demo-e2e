@@ -193,6 +193,14 @@ def main():
             return
         planned.add(key)
         i = find_existing(t)
+        if i is None and key.startswith("design:"):
+            # the feature already has issues from its spec, merged elsewhere or on another branch
+            slug = key.rsplit(":", 1)[1]
+            made = next((x for x in existing if (core.key_of(x) or "").startswith(f"docs/design/{slug}.md#")), None)
+            if made is not None:
+                print(f"{indent}skipped {t['title']}: {made.id} comes from docs/design/{slug}.md, "
+                      f"which is not on this branch")
+                return
         dep_txt, deps = specs.deps_text(t, lambda d: issues.get(d) or by_key.get(d), done)
         if i is not None:
             issues[key] = i

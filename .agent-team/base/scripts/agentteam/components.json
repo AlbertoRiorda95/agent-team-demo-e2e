@@ -314,6 +314,14 @@
    "ci_github and ci_agents and harness_claude"
   ],
   [
+   ".github/workflows/ci.yml",
+   "ci_github and not own_ci"
+  ],
+  [
+   ".github/workflows/security.yml",
+   "ci_github and own_ci"
+  ],
+  [
    ".github/ISSUE_TEMPLATE/*",
    "ci_github and tracker_github"
   ],
@@ -334,12 +342,24 @@
    "ci_agents"
   ],
   [
+   "ci/pr-sections.sh",
+   "ci_github and ci_agents and harness_claude"
+  ],
+  [
    "ci/agent-mr.sh",
    "ci_gitlab and ci_agents and (harness_codex or harness_opencode)"
   ],
   [
    ".gitlab/ci/spec-sync.yml",
    "ci_gitlab and issues and spec_sync"
+  ],
+  [
+   ".gitlab/ci/ci.yml",
+   "ci_gitlab and not own_ci"
+  ],
+  [
+   ".gitlab/ci/security.yml",
+   "ci_gitlab and own_ci"
   ],
   [
    ".gitlab/issue_templates/*",

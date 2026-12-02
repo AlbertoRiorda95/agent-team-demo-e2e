@@ -11,7 +11,11 @@
 #            EVENT (issues, issue_comment, pull_request_review_comment), NUMBER
 #            (the issue or pull request), IS_PR (true on a pull request), LABEL
 #            (the label just added, issues event), RUNNERS (AGENT_RUNNERS),
-#            DEFAULT_RUNNER, RECORD_RUNNER=1 to add the runner label. Prints
+#            DEFAULT_RUNNER, RECORD_RUNNER=1 to add the runner label, and
+#            CHECK_SENDER=1 with SENDER and AUTHOR when the issue comes from another
+#            account (an agent's app): the label must come from someone who can
+#            write to the repository. A pull request that closes no issue is
+#            matched to the issue in its branch name (frontend/125-..., feat/125-...). Prints
 #            label, role, runner, issue, pr, branch, mode (task or iterate), request (true when
 #            the issue has the request label) as
 #            key=value lines for $GITHUB_OUTPUT, and why=... when nobody owns it
@@ -27,6 +31,15 @@ github() {
   local issue="" pr="" branch="" label="" mode=iterate labels runner
   if [ "$EVENT" = issues ]; then
     issue=$NUMBER label=$LABEL mode=task
+    if [ "${CHECK_SENDER:-}" = 1 ]; then
+      local perm
+      perm=$(gh api "repos/$GH_REPO/collaborators/$SENDER/permission" --jq .permission 2>/dev/null || true)
+      case "$perm" in
+        admin|maintain|write) ;;
+        *) echo "why=issue #$issue was opened by $AUTHOR, and $SENDER, who added the label, cannot write to the repository"
+           return ;;
+      esac
+    fi
   elif [ "${IS_PR:-}" = true ]; then
     pr=$NUMBER
     local view
@@ -37,6 +50,8 @@ github() {
     fi
     branch=$(jq -r .headRefName <<<"$view")
     issue=$(jq -r '.closingIssuesReferences[0].number // empty' <<<"$view")
+    # no "Closes #n" in the description: the task's number in the branch name
+    [ -z "$issue" ] && issue=$(sed -nE 's#^([^/]+/)?([0-9]+)-.*#\2#p' <<<"$branch")
   else
     issue=$NUMBER
     local open
@@ -45,7 +60,7 @@ github() {
     [ -n "$open" ] && read -r pr branch <<<"$open"
   fi
   if [ -z "$issue" ]; then
-    echo "why=the pull request closes no issue, so no agent owns it"
+    echo "why=the pull request closes no issue (no \"Closes #n\" in its description, no issue number in its branch name), so no agent owns it"
     return
   fi
   labels=$(gh issue view "$issue" --json labels --jq '.labels[].name')
