@@ -136,7 +136,7 @@ jobs:
       # The session runs as the role's agent (--agent): its tools, and the role's hooks
       # (scripts/hooks/role-hooks.sh), which apply only to a named agent.
       - if: needs.route.outputs.mode == 'task'
-        uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b  # v1.0.289
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c  # v1.0.290
         id: task
         with:
           # One of the two secrets: the API key, or a subscription token (claude setup-token)
@@ -241,7 +241,7 @@ jobs:
             echo "$end"
           } >> "$GITHUB_OUTPUT"
       - if: needs.route.outputs.mode == 'iterate'
-        uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b  # v1.0.289
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c  # v1.0.290
         id: iterate
         with:
           # One of the two secrets: the API key, or a subscription token (claude setup-token)
