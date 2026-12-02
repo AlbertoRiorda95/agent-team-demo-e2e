@@ -77,6 +77,11 @@ jobs:
         env:
           REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
+      - name: Claude credentials
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: '[ -n "$KEY$TOKEN" ] || { echo "::error::Set the ANTHROPIC_API_KEY or the CLAUDE_CODE_OAUTH_TOKEN secret (manual, chapter 6, Set up once)"; exit 1; }'
       - uses: anthropics/claude-code-action@f27be6b65a4652f08a2ba3cff79114829b588967  # v1.0.252
         id: claude
         env:
@@ -85,7 +90,9 @@ jobs:
           # Compact at 200K tokens instead of near the 1M window: every turn re-reads the context.
           CLAUDE_CODE_AUTO_COMPACT_WINDOW: "200000"
         with:
+          # One of the two secrets: the API key, or a subscription token (claude setup-token)
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # CUSTOMIZE: the build and test commands of your stack (npm here)
           claude_args: |
             --model claude-sonnet-5-5

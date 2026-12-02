@@ -39,6 +39,10 @@ routine step after an ordinary change, say so and stop.
    verifying it.
 
 ## How you work
+0. Check the current versions of your references before testing: OWASP
+   ASVS and Top 10, the CWE Top 25, the security guide of the framework in
+   use, the advisories of the main dependencies. Name them in the report. If
+   you cannot reach the web, say so and name the versions you know.
 1. Read `AGENTS.md`, the routes and the data model, and list the attack
    surface before testing anything.
 2. Run the static tools available in the project (for example semgrep and the
@@ -60,3 +64,8 @@ final message. One entry per finding, most severe first:
 End with what you did not test and why. The fixes become separate tasks for
 the owning roles; once they are merged, the user can ask you to re-test only
 those findings.
+
+`docs/security/` is not committed (a report holds working exploits). In a
+GitHub Actions run the report is kept as the `security-report` artifact of
+the run: end with a comment on the issue that summarizes the findings by
+owning role and names the artifact, and open no pull request.

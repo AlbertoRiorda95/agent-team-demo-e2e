@@ -46,6 +46,12 @@ jobs:
             *)                               echo "mode=propose" >> "$GITHUB_OUTPUT" ;;
           esac
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6.1.0
+      - name: Claude credentials
+        if: steps.mode.outputs.mode == 'propose'
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: '[ -n "$KEY$TOKEN" ] || { echo "::error::Set the ANTHROPIC_API_KEY or the CLAUDE_CODE_OAUTH_TOKEN secret (manual, chapter 6, Set up once)"; exit 1; }'
       - name: Propose the split
         if: steps.mode.outputs.mode == 'propose'
         uses: anthropics/claude-code-action@f27be6b65a4652f08a2ba3cff79114829b588967  # v1.0.252
@@ -56,9 +62,9 @@ jobs:
           # Compact at 200K tokens instead of near the 1M window: every turn re-reads the context.
           CLAUDE_CODE_AUTO_COMPACT_WINDOW: "200000"
         with:
-          # With a Claude subscription use instead:
-          # claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # One of the two secrets: the API key, or a subscription token (claude setup-token)
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: |
             You plan how to split issue #${{ github.event.issue.number }} into task
             issues, one per role. You write no code and create no issues: you post a
@@ -111,3 +117,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SPLIT_APPROVER: ${{ github.event.comment.user.login }}
         run: python3 scripts/split-issue.py create ${{ github.event.issue.number }}
+      # A run that fails leaves no proposal and no issues: say so on the issue.
+      - name: Say why on the issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          AGAIN: ${{ steps.mode.outputs.mode == 'create' && 'reply "@claude ok" again' || 'remove and add the agent:split label again' }}
+        run: |
+          gh issue comment ${{ github.event.issue.number }} --body "The split run failed before finishing: $RUN. Fix the cause shown in the run, then $AGAIN."

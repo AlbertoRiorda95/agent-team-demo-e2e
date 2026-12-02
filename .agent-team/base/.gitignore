@@ -11,3 +11,5 @@ docs/security/*
 !docs/security/README.md
 # handoff notes between sessions (the handoff skill)
 .handoff/
+# drafts of PR descriptions and comments written by the agents in CI (--body-file)
+.agent-tmp/

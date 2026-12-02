@@ -14,7 +14,8 @@ anyone else, and the platform's CI stays the one that gates the merge.
 
 1. **Find the checks.** Do not assume: read what the CI runs.
    `.github/workflows/ci.yml` or `.gitlab/ci/ci.yml` for the jobs and their
-   commands, `AGENTS.md > Commands` for the project's own, `ci/scan.sh` and
+   commands (with the project's own CI, the files `docs/agents/ci.md` names,
+   and `security.yml` when it is there), `AGENTS.md > Commands` for the project's own, `ci/scan.sh` and
    `ci/scanners.env` for the security steps. With no CI file, use `AGENTS.md > Commands`
    plus `ci/scan.sh`. Tell the user the list you will run, in one line.
 2. **Run them in the CI's order,** from the repository root:

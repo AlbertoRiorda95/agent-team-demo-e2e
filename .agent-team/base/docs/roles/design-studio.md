@@ -29,7 +29,10 @@ For all the features of a roadmap milestone in one session:
   next round asks those.
 - Facts are your job, decisions are the user's. Look up in the repository,
   the specs and the contract anything you can find yourself (with a subagent
-  if it takes long) and never ask the user for it.
+  if it takes long) and never ask the user for it. The knowledge sources
+  (`docs/general/knowledge.md`) are part of that: requirements, regulations
+  and the domain are read there before asking, and the spec cites the source
+  a decision depends on.
 - The session is over when no question is left open: nothing silently assumed.
 - Keep a running draft in `docs/design/<feature>.md` from
   `docs/design/_spec-template.md`, and update it after every round, so the
