@@ -49,6 +49,7 @@ export default tseslint.config(
       'libs/**/*.{js,ts}',
       'e2e/**/*.{js,ts}',
       'scripts/**/*.{js,mjs,ts}',
+      'tools/**/*.{js,mjs,ts}',
       '**/*.config.{js,mjs,cjs,ts}',
     ],
     languageOptions: { globals: globals.node },
