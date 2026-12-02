@@ -33,7 +33,7 @@ dependencies {
     // COPY for the samples (CopyManager) needs the driver API at compile time
     implementation("org.postgresql:postgresql:42.7.14")
 
-    testImplementation(platform("org.junit:junit-bom:5.14.4"))
+    testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("org.testcontainers:testcontainers-postgresql:2.0.5")
