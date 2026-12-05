@@ -7,7 +7,14 @@ import { PgHistory } from './adapters/pg-history.ts';
 import { loadConfig } from './config.ts';
 import { createServer } from './server.ts';
 
-const config = loadConfig();
+let config;
+try {
+  config = loadConfig();
+} catch (error) {
+  // before the logger exists: still one JSON line (VR-36), never a stack trace
+  console.error(JSON.stringify({ level: 60, msg: (error as Error).message }));
+  process.exit(1);
+}
 const { version } = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
 ) as { version: string };
