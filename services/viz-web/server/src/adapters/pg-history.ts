@@ -177,13 +177,17 @@ export class PgHistory implements HistoryRepository {
 
   async listLaunches(prefix: string, after: HistoryCursor | undefined, limit: number): Promise<LaunchSummary[]> {
     const launches = tables(prefix).launches;
-    // PERF: the V2 index is on received_at DESC only; the id tie-break is sorted in memory per timestamp.
+    // The ORDER BY names the table's columns (`l.received_at`), not the output
+    // aliases of LAUNCH_COLUMNS: a bare `received_at` would sort by the to_char
+    // text, which no index serves (a scan and a sort of every row, per page).
+    // On the columns the V2 index (received_at DESC) reads the page in order
+    // and the id tie-break is sorted in memory per timestamp (Incremental Sort).
     const sql =
       after === undefined
-        ? `SELECT ${LAUNCH_COLUMNS} FROM ${launches} ORDER BY received_at DESC, id DESC LIMIT $1`
-        : `SELECT ${LAUNCH_COLUMNS} FROM ${launches}
-           WHERE (received_at, id) < ($2::timestamptz, $3::uuid)
-           ORDER BY received_at DESC, id DESC LIMIT $1`;
+        ? `SELECT ${LAUNCH_COLUMNS} FROM ${launches} AS l ORDER BY l.received_at DESC, l.id DESC LIMIT $1`
+        : `SELECT ${LAUNCH_COLUMNS} FROM ${launches} AS l
+           WHERE (l.received_at, l.id) < ($2::timestamptz, $3::uuid)
+           ORDER BY l.received_at DESC, l.id DESC LIMIT $1`;
     // the cursor's timestamp as RFC 3339 text, which PostgreSQL parses to the microsecond
     const params =
       after === undefined ? [limit] : [limit, toJson(TimestampSchema, after.receivedAt), after.launchId];
