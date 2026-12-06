@@ -34,6 +34,9 @@ There are three kinds of source:
   the task does not depend on it.
 - A source that contradicts a ready spec does not change the spec: stop and
   report the conflict.
+- A search or a fetch outside these sources (a search engine, a forum, an
+  online tool) follows the `anonymize-queries` skill: the query is about the
+  technology, never about this project.
 
 <!-- CUSTOMIZE: setup fills this in (SETUP.md, D5). One section per source;
      delete the example. Without sources, leave "None yet." under this line. -->

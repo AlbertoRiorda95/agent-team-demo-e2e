@@ -1,0 +1,18 @@
+# docs/general/private-terms.txt: words of this project that must never leave
+# it in a web search, a fetched URL or an online tool. scripts/hooks/web-query.sh
+# blocks a query that contains one (whole word, any case). One per line; lines
+# starting with # are comments.
+#
+# Already blocked without listing them: the repository's name and owner, the
+# folder's name, the user and host names, paths, IPs, internal hosts, emails,
+# secrets. List what a stranger could still recognize the project by:
+# customers, partners, product and codenames, internal services and modules,
+# names of people. Names shorter than four letters are ignored.
+#
+# A line "!word" lets a word through that is blocked by default: an owner or
+# a repository named like a public product, for example "!react".
+#
+# CUSTOMIZE: the project's own words, for example:
+# acme
+# project-falcon
+# billing-core
