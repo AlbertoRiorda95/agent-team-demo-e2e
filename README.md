@@ -29,3 +29,5 @@ The project is built by an agent team: see `AGENTS.md`, the specs in
 `docs/design/` and the software documentation in `docs/software/`.
 
 Interfaces between the services and with the outside: `docs/software/icd.md`.
+
+<!-- demo: pull request with no agent owner -->
