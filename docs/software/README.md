@@ -4,6 +4,10 @@ Written by the writer agent (`docs/roles/writer.md`), with the `/document`
 skill or a task for the `writer` role. The designer's specs are in
 `docs/design/` and are not copied here; the API contract is in `docs/api/`.
 
+## Documents
+
+- [icd.md](icd.md): the interfaces between the system's parts and with the outside, for integrators.
+
 Wanted documents:
 - design-document.md
 - icd.md
