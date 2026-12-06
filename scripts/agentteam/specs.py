@@ -172,6 +172,14 @@ def task_issues(spec, team, trk):
     if not rows:
         return out
     if team:                                   # one issue for the whole breakdown, one agent (docs/roles/team.md)
+        try:
+            per_row = any((core.key_of(i) or "").startswith(spec["path"] + "#")
+                          and not (core.key_of(i) or "").endswith("#team") for i in trk.issues())
+        except Exception:                      # tracker not reachable (dry run): nothing to compare with
+            per_row = False
+        if per_row:
+            print(f"skipped {spec['path']}: already tracked per row, --team applies to specs with no issues yet")
+            return out
         key = f"{spec['path']}#team"
         lines = "\n".join(f"| {r[0]} | {r[1]} | {r[2]} | {r[3] if len(r) > 3 else '-'} |" for r in rows)
         nums = ", ".join(r[0] for r in rows)

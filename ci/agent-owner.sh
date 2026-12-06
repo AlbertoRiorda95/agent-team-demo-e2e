@@ -12,9 +12,9 @@
 #            (the issue or pull request), IS_PR (true on a pull request), LABEL
 #            (the label just added, issues event), RUNNERS (AGENT_RUNNERS),
 #            DEFAULT_RUNNER, RECORD_RUNNER=1 to add the runner label, and
-#            CHECK_SENDER=1 with SENDER and AUTHOR when the issue comes from another
-#            account (an agent's app): the label must come from someone who can
-#            write to the repository. A pull request that closes no issue is
+#            SENDER (who added the label or wrote the comment, with
+#            ALLOWED_USERS): nobody owns the task for a sender who cannot start
+#            agents (ci/agent-sender.sh). A pull request that closes no issue is
 #            matched to the issue in its branch name (frontend/125-..., feat/125-...). Prints
 #            label, role, runner, issue, pr, branch, mode (task or iterate), request (true when
 #            the issue has the request label) as
@@ -29,17 +29,12 @@ roles() { grep '^agent:' | grep -vx 'agent:split' || true; }
 
 github() {
   local issue="" pr="" branch="" label="" mode=iterate labels runner
+  # only people who can write to the repository start an agent
+  if [ -n "${SENDER:-}" ] && ! "$(dirname "$0")/agent-sender.sh"; then
+    return
+  fi
   if [ "$EVENT" = issues ]; then
     issue=$NUMBER label=$LABEL mode=task
-    if [ "${CHECK_SENDER:-}" = 1 ]; then
-      local perm
-      perm=$(gh api "repos/$GH_REPO/collaborators/$SENDER/permission" --jq .permission 2>/dev/null || true)
-      case "$perm" in
-        admin|maintain|write) ;;
-        *) echo "why=issue #$issue was opened by $AUTHOR, and $SENDER, who added the label, cannot write to the repository"
-           return ;;
-      esac
-    fi
   elif [ "${IS_PR:-}" = true ]; then
     pr=$NUMBER
     local view

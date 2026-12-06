@@ -46,6 +46,15 @@ jobs:
             *)                               echo "mode=propose" >> "$GITHUB_OUTPUT" ;;
           esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      # Only people with write access to the repository start a split (and only
+      # those in AGENT_ALLOWED_USERS when that variable is set).
+      - name: Who asked
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SENDER: ${{ github.event.sender.login }}
+          ALLOWED_USERS: ${{ vars.AGENT_ALLOWED_USERS }}
+        run: ./ci/agent-sender.sh
       - name: Claude credentials
         if: steps.mode.outputs.mode == 'propose'
         env:
