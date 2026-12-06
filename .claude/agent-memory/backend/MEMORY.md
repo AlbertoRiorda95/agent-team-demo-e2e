@@ -7,3 +7,4 @@
 - [ConfigApplied refusal gap](project_config-applied-refusal.md) — refusals carry the in-force version; api uses defaults, control-web matches ok=false
 - [Gazebo on Jazzy](project_gazebo-jazzy.md) — gz vendor CMake re-source, one-way /marker, Xvfb shows no visuals, launch exit codes
 - [Config from stream](project_config-from-stream.md) — start-up read of CONFIG (#145 propagator); purge the subject in tests for store/ros2
+- [Web server NATS silent](project_web-server-nats-silent.md) — unreachable NATS logs nothing; SIGTERM hangs while first connect pending (#185)
