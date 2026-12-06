@@ -8,6 +8,8 @@ skill or a task for the `writer` role. The designer's specs are in
 
 - [icd.md](icd.md): the interfaces between the system's parts and with the outside, for integrators.
 
+The API reference is not written here: the CI builds it as the `reference-docs` artifact.
+
 Wanted documents:
 - design-document.md
 - icd.md
