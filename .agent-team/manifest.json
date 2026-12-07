@@ -43,7 +43,7 @@
     ".opencode/agents/writer.md": "7084ad6f4f61373100bce76b6f7e63f50f17a7fb586bb938ab9305f695cf8675",
     ".opencode/commands/design-studio.md": "a9bf8a0e00c1f372dbcec80e7572dac3ecca161c06056a05732e7c9854954b97",
     ".opencode/commands/handoff.md": "bf24b86b08ec4c873eb610d36c6da3e642634f77e072c9e64789d468d188c1f6",
-    ".opencode/plugins/anonymize-queries.js": "cf149925c11762c6ec930a92f340d220141fd8b7d3d1167ea179903e6179672b",
+    ".opencode/plugins/anonymize-queries.js": "8de1f3b3765610ec76f3d87de39d3d3c6c82f9b9893ba61f2d5ebd995a04fcca",
     "AGENTS.md": "31d3258515a53caedd27896038f3fb2aa78706b11618733daec453fd8be5b4c3",
     "CLAUDE.md": "bc36e36198c608fd410e1ab0d454dd864cab1315b8b75d289ad80511fdace76c",
     "SETUP.md": "8c1e3d56162485afd2727e5ccd86736ba651569978597adbd7c5d7a73571835c",
@@ -125,6 +125,6 @@
   },
   "installed": "2026-11-20",
   "pending": [],
-  "plugin_version": "1.7.3",
+  "plugin_version": "1.7.4",
   "upgraded": "2026-12-07"
 }
