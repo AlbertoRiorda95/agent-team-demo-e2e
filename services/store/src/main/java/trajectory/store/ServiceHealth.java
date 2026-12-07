@@ -38,6 +38,11 @@ public final class ServiceHealth {
     database = up;
   }
 
+  /** Whether the database is reported up. */
+  public boolean databaseUp() {
+    return database;
+  }
+
   /** NATS connected (or not). */
   public void nats(boolean up) {
     nats = up;
