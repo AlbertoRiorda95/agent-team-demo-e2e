@@ -22,9 +22,6 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-    ignore:
-      # OpenCode no longer publishes its action: the tags after github-v1.2.28 have none
-      - dependency-name: "anomalyco/opencode*"
   # CUSTOMIZE: the stack's ecosystem and folder (pip, uv, maven, gradle, gomod,
   # cargo, nuget, docker...), one entry per package folder in a monorepo.
   - package-ecosystem: npm
