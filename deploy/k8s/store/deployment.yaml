@@ -48,8 +48,6 @@ spec:
                 secretKeyRef:
                   name: postgres-admin
                   key: POSTGRES_PASSWORD
-            - name: JAVA_TOOL_OPTIONS
-              value: -XX:MaxRAMPercentage=75
             - name: STORE_CONFIG_PATH
               value: /var/lib/store/config.json
             # empty or absent: store runs `degraded` and rejects sets with credentials

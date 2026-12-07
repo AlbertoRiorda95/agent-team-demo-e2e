@@ -306,7 +306,6 @@ services:
       DATABASE_URL: postgresql://postgres:5432/${POSTGRES_DB:?set POSTGRES_DB in .env (see .env.example)}
       DATABASE_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env (see .env.example)}
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (see .env.example)}
-      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75
       # the config in force (docs/design/persistence.md > Data and API), kept
       # across restarts in the store-config volume; the credentials in it stay
       # sealed with STORE_CONFIG_KEY
