@@ -28,9 +28,14 @@ origin on the ground), times as `google.protobuf.Timestamp`, numbers as
   `PipelineError`. It is never passed on.
 - `Nats-Msg-Id`: the publishers of `launches.accepted`,
   `trajectories.computed` and `trajectories.stored` set the `Nats-Msg-Id`
-  header to the `launch_id`, so JetStream drops a duplicate within the
-  stream's duplicate window (2 min). Consumers are idempotent on `launch_id`
-  all the same. `pipeline.errors`, `config.*` and `status.*` carry no
+  header, so JetStream drops a duplicate within the stream's duplicate window
+  (2 min). JetStream deduplicates per stream, not per subject, so each message
+  type of a launch has its own id on its stream: `launches.accepted` (stream
+  `LAUNCHES`) and `trajectories.computed` (`TRAJECTORIES`) use the
+  `launch_id`; `trajectories.stored` (also `TRAJECTORIES`) uses
+  `<launch_id>:stored`. A new message type on a stream that already carries
+  the bare `launch_id` takes a `:<suffix>` of its own. Consumers are
+  idempotent on `launch_id` all the same. `pipeline.errors`, `config.*` and `status.*` carry no
   `Nats-Msg-Id` (several errors or configs can share a launch or a service).
 - Sample cap: `propagation_time_s / sample_step_s <= 100000` (about 7 MB per
   `TrajectoryComputed`; the defaults give 6000 samples). NATS `max_payload` is
