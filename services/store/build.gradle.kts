@@ -29,9 +29,9 @@ dependencies {
     implementation("org.flywaydb:flyway-database-postgresql:13.13.0")
     implementation("io.nats:jnats:2.27.0")
     // the runtime of the generated code: the version of buf.gen.yaml (protobuf v33.1)
-    implementation("com.google.protobuf:protobuf-java:4.33.1")
+    implementation("com.google.protobuf:protobuf-java:4.36.2")
     // COPY for the samples (CopyManager) needs the driver API at compile time
-    implementation("org.postgresql:postgresql:42.7.14")
+    implementation("org.postgresql:postgresql:42.7.15")
 
     testImplementation(platform("org.junit:junit-bom:5.14.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
