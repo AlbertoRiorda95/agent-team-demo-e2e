@@ -3,7 +3,12 @@
 All changes of `@albertoriorda95/trajectory-proto`. The versions follow
 semver: a minor version only adds messages, fields or oneof members.
 
-## 0.3.0 — 2026-11-28
+## 0.3.1 — 2026-12-05
+- 0.3.0 was never tagged or published: 0.3.1 is the first release after 0.2.0
+  and includes the 0.3.0 changes below.
+- No other change to the messages, the subjects or the exports since 0.3.0.
+
+## 0.3.0 — 2026-11-28 (never tagged or published)
 - Added `Ros2PublisherConfig` (`Ros2PublisherConfigSchema`): `domainId`
   (optional), `staticPeers`, `trajectoryTopic`; rules and defaults in
   `proto/README.md` > Ros2-publisher config.

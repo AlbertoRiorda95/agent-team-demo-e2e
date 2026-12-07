@@ -3,6 +3,8 @@
 # Dependabot's...). A task's issue and its pull request belong to the agent that
 # started it: there @claude only answers to write "/agent <request>" instead
 # (agents.yml, ci/agent-owner.sh).
+# Only people with write access to the repository start Claude here, and only
+# those in AGENT_ALLOWED_USERS when that variable is set (ci/agent-sender.sh).
 name: Claude
 on:
   issue_comment:
@@ -20,6 +22,7 @@ jobs:
     if: >-
       contains(github.event.comment.body, '@claude') &&
       github.event.comment.user.type != 'Bot' &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
       !contains(github.event.issue.labels.*.name, 'agent:split')
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -28,6 +31,7 @@ jobs:
       issues: write
       pull-requests: write
     outputs:
+      allowed: ${{ steps.sender.outcome == 'success' }}
       role: ${{ steps.owner.outputs.role }}
     steps:
       # the script of the default branch, never the pull request's
@@ -35,6 +39,14 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+      # write access, and AGENT_ALLOWED_USERS when set: otherwise the run stops here
+      - id: sender
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SENDER: ${{ github.event.comment.user.login }}
+          ALLOWED_USERS: ${{ vars.AGENT_ALLOWED_USERS }}
+        run: ./ci/agent-sender.sh
       - id: owner
         env:
           GH_TOKEN: ${{ github.token }}
@@ -57,7 +69,7 @@ jobs:
 
   claude:
     needs: owner
-    if: needs.owner.outputs.role == ''
+    if: needs.owner.outputs.allowed == 'true' && needs.owner.outputs.role == ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

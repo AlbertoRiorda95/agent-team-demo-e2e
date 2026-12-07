@@ -10,7 +10,8 @@
 #   3. optional variables AGENT_DISPATCH_PER_ROLE (default 1) and
 #      AGENT_DISPATCH_MAX (default 3): tasks running at the same time.
 # Your review stays the gate: a task starts only after the ones it depends on
-# are merged, and only by you.
+# are merged, and only by you. An issue closed by someone without write access
+# (the author of an issue can close it) starts nothing (ci/agent-sender.sh).
 name: Dispatch
 on:
   issues:
@@ -31,6 +32,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Who closed the issue
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SENDER: ${{ github.event.sender.login }}
+          ALLOWED_USERS: ${{ vars.AGENT_ALLOWED_USERS }}
+        run: ./ci/agent-sender.sh
       - name: Start the task issues that are now ready
         env:
           GH_TOKEN: ${{ secrets.AGENT_DISPATCH_TOKEN }}

@@ -51,6 +51,15 @@
         ]
       },
       {
+        "matcher": "WebSearch|WebFetch|mcp__web__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/hooks/web-query.sh"
+          }
+        ]
+      },
+      {
         "matcher": "Bash|Write|Edit",
         "hooks": [
           {

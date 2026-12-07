@@ -1,0 +1,1 @@
+- [PG benchmark setup](pg-benchmark-setup.md) — seeding/benching viz-web history in CI: 30M samples > 10 min, ORDER BY alias pitfall
