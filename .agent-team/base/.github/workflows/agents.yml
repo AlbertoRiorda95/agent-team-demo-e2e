@@ -290,9 +290,28 @@ jobs:
               echo "Ask for them with \`/agent\` before the review."; } > "$RUNNER_TEMP/missing.md"
             gh pr comment "$pr" --body-file "$RUNNER_TEMP/missing.md"
           fi
+      # A task that ends well but with nothing (no pull request, no comment) looks like it is still
+      # running, and holds its dispatch slot: say it on the issue and fail the run.
+      - name: No result
+        id: result
+        if: steps.task.outcome == 'success' && needs.route.outputs.label != 'agent:security'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ needs.route.outputs.issue }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          since=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          prs=$(gh pr list --state all --limit 200 --json number,closingIssuesReferences \
+            --jq "map(select(any(.closingIssuesReferences[]; .number == $ISSUE))) | length")
+          said=$(gh issue view "$ISSUE" --json comments --jq "[.comments[] | select(.createdAt >= \"$since\")] | length")
+          [ "$prs$said" = 00 ] || exit 0
+          gh issue comment "$ISSUE" --body "The agent ended without a pull request or a comment: $RUN. Check that the issue is one its role can carry out, then remove and add the agent label again."
+          echo "::error::The agent ended without a pull request or a comment"
+          exit 1
       # A run that fails before its pull request or its comment says so where it was asked.
       - name: Say why on the issue
-        if: failure()
+        if: failure() && steps.result.outcome != 'failure'   # that one said it already
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

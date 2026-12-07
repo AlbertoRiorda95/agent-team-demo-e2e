@@ -2,7 +2,7 @@
 name: designer
 description: UI/UX design, design system, accessibility. Writes specs and
   reviews the implemented interface. Does not write application code.
-tools: Read, Grep, Glob, Write, WebFetch, SendMessage
+tools: Read, Write, Edit, Grep, Glob, Bash, WebFetch, SendMessage
 model: sonnet
 effort: medium
 skills:

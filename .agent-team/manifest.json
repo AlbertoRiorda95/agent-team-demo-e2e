@@ -2,7 +2,7 @@
   "files": {
     ".agents/skills/document/SKILL.md": "27969c1dffe414225b1254d64c30a35290832d27331db7554d3164f6b784fedf",
     ".claude/agents/backend.md": "95544dc4b5968b8b23e488b570862bf6c5ac9d0e1c26cb5ab0eed56ac5d8c2db",
-    ".claude/agents/designer.md": "65d028d1fc0b1ad70fb3d58a68650315720381578117f602ce7c4d3b8947c0d3",
+    ".claude/agents/designer.md": "250fde9fb4c8db546996f73cd5437a7d90c64529793303ca1500a4dcee8a5cbb",
     ".claude/agents/devops.md": "2c549e00155267df9de83994f83265d2203783bff68891d3e34ec0800e630845",
     ".claude/agents/frontend.md": "4e02307b6367a32446fac373a16509e6c7a98f75e5f2338450d95d653bcb223a",
     ".claude/agents/optimizer.md": "9d0faf41f3d4258fba303243a1148ae74386437b7e40b4725e7fa99c6a529840",
@@ -21,7 +21,7 @@
     ".github/ISSUE_TEMPLATE/agent-task.md": "3424e258d5a70c7c5270fcc9b00e94d4a88a152b546201d9db10426455d6817e",
     ".github/ISSUE_TEMPLATE/request.md": "b48c01f9d34b03fafce8b43281ab19adede42ba740a0199b0eab99df962ee871",
     ".github/dependabot.yml": "024e42d8dcd65b6584b5b679eec026ea900b61ea48e82efbe28d722735ee4aaf",
-    ".github/workflows/agents.yml": "ba87a8a6d853090d70780d8012651187701f8ec9eeda3b306bbf8139d6454094",
+    ".github/workflows/agents.yml": "af987ffca5b782bf3bc0520d8f4822125fec425c2bd9c74f3e43dbe0a27d8bf1",
     ".github/workflows/ci.yml": "b023465ae1ff47ddf735dff0f6b92ab4624f3ccc447ee81d37729236c8030947",
     ".github/workflows/claude-review.yml": "ae308632d0b6b674205b597088cb292a68d68c5aeac6f88f7de1d8faba515a76",
     ".github/workflows/claude.yml": "ba44c899b87df5ce74de5933e045798ec3dbdc81391ae57e3ec8911f336b861b",
@@ -44,7 +44,7 @@
     ".opencode/commands/design-studio.md": "a9bf8a0e00c1f372dbcec80e7572dac3ecca161c06056a05732e7c9854954b97",
     ".opencode/commands/handoff.md": "bf24b86b08ec4c873eb610d36c6da3e642634f77e072c9e64789d468d188c1f6",
     ".opencode/plugins/anonymize-queries.js": "cf149925c11762c6ec930a92f340d220141fd8b7d3d1167ea179903e6179672b",
-    "AGENTS.md": "180ee2d9fe26dc00e39beec91e15a102708c3817763dda96779481f5183f1ef0",
+    "AGENTS.md": "31d3258515a53caedd27896038f3fb2aa78706b11618733daec453fd8be5b4c3",
     "CLAUDE.md": "bc36e36198c608fd410e1ab0d454dd864cab1315b8b75d289ad80511fdace76c",
     "SETUP.md": "8c1e3d56162485afd2727e5ccd86736ba651569978597adbd7c5d7a73571835c",
     "ci/agent-owner.sh": "0922dcfadf72b602d9a8a0006ea8b426d391c79b628742fa8801a168e0aa04d9",
@@ -79,7 +79,7 @@
     "docs/general/trackers.md": "05fc09d53d5bed9382217fdc74610a5352ec03e8727b421f3367401c164ccaf8",
     "docs/roles/backend.md": "44939cbf396f1ca7691803249ca6e96cdbbbbd417607ed7f08d825ffc0bcdff7",
     "docs/roles/design-studio.md": "d3fd042484a171c25ffb788255f0093084a0aa0b39d2fb6af7b41615d337ec2b",
-    "docs/roles/designer.md": "45f34dc49051cef5b75afa8c5de83c545a0cedc902eec2fe2e6b48f75ebc5517",
+    "docs/roles/designer.md": "05a9a97a8fc8fa27245e3415e43ea4e4eae1c2dcd04a85aed4ff55d6de128227",
     "docs/roles/devops.md": "6d78aed93a62348ebbd2a1eea6f5f384b5d480760385cc53fb40eb6743b16b12",
     "docs/roles/frontend.md": "0a29280c9cafdb666f04dd06a347459faad0043d231c3b3dccec30be761778ef",
     "docs/roles/optimizer.md": "d91e23e68647b96204f0726f7d5edb46774177ab0332c24432cc5732e2102363",
@@ -121,10 +121,10 @@
     "scripts/install-skills.sh": "7dad87322f4662fe1e207148e0da393f188954fa12df1eadeae369d16d6276c0",
     "scripts/split-issue.py": "41a1921dc3c183fdd19b7fd094f6aefacc58f2e4b454b5da67b0439e1cce1fe5",
     "scripts/tracker.py": "34f1e5178399d1f9956e97380988995e6d5e88394549bd57fa4f6f3e620b74ce",
-    "scripts/usage.py": "f1800cf5335a431c1d2b2346ee2cc2e2d0f29ea677336fbd2e409528f393e989"
+    "scripts/usage.py": "75e2b37bb4f36af2d9bd726f118a709d17dae49269f028e30979901e2045b853"
   },
   "installed": "2026-11-20",
   "pending": [],
-  "plugin_version": "1.7.1",
-  "upgraded": "2026-12-06"
+  "plugin_version": "1.7.3",
+  "upgraded": "2026-12-07"
 }
