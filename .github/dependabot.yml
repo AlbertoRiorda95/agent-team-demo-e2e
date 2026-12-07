@@ -21,9 +21,6 @@ updates:
     groups:
       actions:
         patterns: ["*"]
-    ignore:
-      # OpenCode no longer publishes its action: the tags after github-v1.2.28 have none
-      - dependency-name: "anomalyco/opencode*"
   # The stack's dependencies, one entry per package folder.
   # npm workspaces (web apps, proto lib): the root package-lock.json
   - package-ecosystem: npm

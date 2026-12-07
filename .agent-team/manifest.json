@@ -20,8 +20,8 @@
     ".github/CODEOWNERS": "7a147f72d9b0a4aefbf7ac685cc2481d4fffe18c8386b845a488e809179b6a2f",
     ".github/ISSUE_TEMPLATE/agent-task.md": "3424e258d5a70c7c5270fcc9b00e94d4a88a152b546201d9db10426455d6817e",
     ".github/ISSUE_TEMPLATE/request.md": "b48c01f9d34b03fafce8b43281ab19adede42ba740a0199b0eab99df962ee871",
-    ".github/dependabot.yml": "024e42d8dcd65b6584b5b679eec026ea900b61ea48e82efbe28d722735ee4aaf",
-    ".github/workflows/agents.yml": "af987ffca5b782bf3bc0520d8f4822125fec425c2bd9c74f3e43dbe0a27d8bf1",
+    ".github/dependabot.yml": "74848d93e2bd7f5d23ba77ab369a6241f4c1154336e0522bd9c90e4495ff44ce",
+    ".github/workflows/agents.yml": "6f2c7b7bc8c66b0c3eaeda14d03458358732193c1b46ef431a3a3c3784321c5e",
     ".github/workflows/ci.yml": "b023465ae1ff47ddf735dff0f6b92ab4624f3ccc447ee81d37729236c8030947",
     ".github/workflows/claude-review.yml": "ae308632d0b6b674205b597088cb292a68d68c5aeac6f88f7de1d8faba515a76",
     ".github/workflows/claude.yml": "ba44c899b87df5ce74de5933e045798ec3dbdc81391ae57e3ec8911f336b861b",
@@ -121,10 +121,10 @@
     "scripts/install-skills.sh": "7dad87322f4662fe1e207148e0da393f188954fa12df1eadeae369d16d6276c0",
     "scripts/split-issue.py": "41a1921dc3c183fdd19b7fd094f6aefacc58f2e4b454b5da67b0439e1cce1fe5",
     "scripts/tracker.py": "34f1e5178399d1f9956e97380988995e6d5e88394549bd57fa4f6f3e620b74ce",
-    "scripts/usage.py": "75e2b37bb4f36af2d9bd726f118a709d17dae49269f028e30979901e2045b853"
+    "scripts/usage.py": "11010792ca69ad8a53a56fadc5698c37237bdb13ddc84b852227278382f03c5e"
   },
   "installed": "2026-11-20",
   "pending": [],
-  "plugin_version": "1.7.4",
+  "plugin_version": "1.8.0",
   "upgraded": "2026-12-07"
 }

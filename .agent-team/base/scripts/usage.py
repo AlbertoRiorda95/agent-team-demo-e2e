@@ -208,26 +208,38 @@ def opencode_sessions(project, notes=None):
             notes.append(f"no session in {project}; sessions are in {', '.join(dirs[:3])}")
     out = []
     for s in mine:
-        e = subprocess.run([exe, "export", s["id"]], capture_output=True, text=True, timeout=120)
-        try:
-            data = json.loads(e.stdout[e.stdout.find("{"):])
-        except ValueError:
+        # 2.x: `session export`; 1.x: `export`
+        for command in (["session", "export"], ["export"]):
+            e = subprocess.run([exe, *command, s["id"]], capture_output=True, text=True, timeout=120)
+            try:
+                data = json.loads(e.stdout[e.stdout.find("{"):])
+                break
+            except ValueError:
+                data = None
+        if data is None:
             notes.append(f"`opencode export {s['id']}` unreadable (exit {e.returncode}): {_tail(e.stderr or e.stdout)}")
             continue
         tokens, cost, calls, models = dict.fromkeys(FIELDS, 0), 0.0, 0, set()
         for m in data.get("messages", []):
             info = m.get("info") or {}
-            steps = [x for x in m.get("parts", []) if x.get("type") == "step-finish" and x.get("tokens")]
-            for t, c in ([(x["tokens"], x.get("cost")) for x in steps] or
-                         ([(info["tokens"], info.get("cost"))] if info.get("tokens") else [])):
+            if m.get("type") == "assistant":          # 2.x: one message per model call
+                counted = [(m["tokens"], m.get("cost"))] if m.get("tokens") else []
+                model = m.get("model") or {}
+                provider, name = model.get("providerID"), model.get("id")
+            else:                                     # 1.x
+                steps = [x for x in m.get("parts", []) if x.get("type") == "step-finish" and x.get("tokens")]
+                counted = ([(x["tokens"], x.get("cost")) for x in steps] or
+                           ([(info["tokens"], info.get("cost"))] if info.get("tokens") else []))
+                provider, name = info.get("providerID"), info.get("modelID")
+            for t, c in counted:
                 tokens["input"] += t.get("input") or 0
                 tokens["output"] += (t.get("output") or 0) + (t.get("reasoning") or 0)
                 tokens["cache_read"] += (t.get("cache") or {}).get("read") or 0
                 tokens["cache_write"] += (t.get("cache") or {}).get("write") or 0
                 cost += c or 0
                 calls += 1
-            if info.get("modelID"):
-                models.add(f"{info.get('providerID')}/{info['modelID']}")
+            if name:
+                models.add(f"{provider}/{name}")
         if not calls:
             notes.append(f"session {s['id']}: {len(data.get('messages', []))} messages, none with tokens")
         else:
