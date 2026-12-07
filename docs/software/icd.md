@@ -333,7 +333,7 @@ Environment variables set by compose for each service:
 | api | `NATS_URL=nats://nats:4222`, `API_HOST=0.0.0.0`, `API_PORT=8000` |
 | propagator | `NATS_URL=nats://nats:4222` |
 | ros2-publisher | none (`ROS_DOMAIN_ID`, `ROS_STATIC_PEERS` unset) |
-| store | `NATS_URL=nats://nats:4222`, `DATABASE_URL=postgresql://postgres:5432/<POSTGRES_DB>`, `DATABASE_USER`, `DATABASE_PASSWORD` (from `POSTGRES_USER`, `POSTGRES_PASSWORD`), `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75` |
+| store | `NATS_URL=nats://nats:4222`, `DATABASE_URL=postgresql://postgres:5432/<POSTGRES_DB>`, `DATABASE_USER`, `DATABASE_PASSWORD` (from `POSTGRES_USER`, `POSTGRES_PASSWORD`) |
 | viz-web | `VIZ_WEB_SERVER_HOST=0.0.0.0`, `VIZ_WEB_SERVER_PORT=3001` |
 | control-web | `CONTROL_WEB_PORT=5174` |
 
