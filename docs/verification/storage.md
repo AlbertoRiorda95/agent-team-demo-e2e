@@ -12,7 +12,7 @@ nats_cli stream get TRAJECTORIES --last-for trajectories.stored
 ```
 Expected: one row `stored|ground|1661` (the sample count of
 [propagation#1](propagation.md#propagation1-the-reference-launch-matches-the-closed-form));
-the last `trajectories.stored` message has `Nats-Msg-Id: <ID>`.
+the last `trajectories.stored` message has `Nats-Msg-Id: <ID>:stored`.
 
 ### storage#2 One launch is stored once
 ```sh
