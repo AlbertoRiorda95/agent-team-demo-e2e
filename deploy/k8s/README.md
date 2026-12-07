@@ -17,11 +17,15 @@ no registry, one replica of NATS and PostgreSQL.
 ## Minikube
 
 ### Prerequisites
-- `minikube` (1.34 or newer) and `kubectl`; `docker` on the host with the
-  default docker driver and runtime (the images are built with it straight
-  into minikube; with another runtime `up.sh` uses `minikube image build`).
-- A running cluster with room for the builds and the 12 pods:
-  `minikube start --cpus 4 --memory 8g --disk-size 30g`.
+- `minikube` (1.34 or newer), `kubectl`, and the `docker` CLI on the host
+  (the images are built with it straight into minikube's docker daemon).
+- A running cluster with the **docker container runtime** and room for the
+  builds and the 12 pods:
+  `minikube start --container-runtime=docker --cpus 4 --memory 8g --disk-size 30g`.
+  Since minikube 1.39 the default runtime is `containerd`: without
+  `--container-runtime=docker` `up.sh` stops before applying anything. To
+  change the runtime of an existing cluster: `minikube delete`, then the
+  `minikube start` above.
 - The `.env` file at the repository root, the same one compose reads: copy
   `.env.example` and set at least `POSTGRES_USER`, `POSTGRES_PASSWORD`,
   `VIZ_WEB_DB_PASSWORD`; `STORE_CONFIG_KEY` may stay empty (store then runs
@@ -31,15 +35,16 @@ no registry, one replica of NATS and PostgreSQL.
     deploy/k8s/up.sh                 # first run: builds the six images (propagator takes minutes)
     deploy/k8s/up.sh --skip-build    # images already in minikube
 
-In order, it: checks the tools and the `.env` variables (a missing one stops
+It runs from any folder (the paths resolve from the repository root). In
+order, it: checks the tools and the `.env` variables (a missing one stops
 it before anything reaches the cluster, naming the variable, never a value);
-checks that minikube runs; enables the `ingress` addon and waits for its
-controller; builds `trajectory/<service>:dev` into minikube; creates or
-updates the Secrets `postgres-admin`, `store-config-key` and `viz-web-db`;
-deletes the finished init Jobs and applies the base; waits for NATS,
-PostgreSQL, the two Jobs (a failed Job prints its log and the script exits
-non-zero) and the six rollouts; prints the URLs and, when missing, the
-`/etc/hosts` line:
+checks that minikube runs and that its node uses the docker runtime;
+enables the `ingress` addon and waits for its controller; builds
+`trajectory/<service>:dev` into minikube; creates or updates the Secrets
+`postgres-admin`, `store-config-key` and `viz-web-db`; deletes the finished
+init Jobs and applies the base; waits for NATS, PostgreSQL, the two Jobs (a
+failed Job prints its log and the script exits non-zero) and the six rollouts;
+prints the URLs and, when missing, the `/etc/hosts` line:
 
     echo "$(minikube ip) trajectory.local control.trajectory.local api.trajectory.local" | sudo tee -a /etc/hosts
 
@@ -104,7 +109,9 @@ To check it:
 ### Troubleshooting
 | Symptom | Fix |
 |---|---|
-| `minikube profile minikube is not running` | `minikube start --cpus 4 --memory 8g` |
+| `minikube profile minikube is not running` | `minikube start --container-runtime=docker --cpus 4 --memory 8g --disk-size 30g` |
+| `... runs the container runtime 'containerd', this script needs docker` | `minikube delete`, then `minikube start --container-runtime=docker --cpus 4 --memory 8g --disk-size 30g` |
+| `docker is not installed` | install the docker CLI on the host, or use `up.sh --skip-build` with the images already in minikube |
 | `the ingress controller is not ready` | `kubectl -n ingress-nginx get pods`; `minikube addons disable ingress`, then `up.sh` again |
 | `X is missing or empty in .env` | set it as in `.env.example` |
 | `job/db-init failed` | store has not created the role `trajectory_reader`: `kubectl -n trajectory logs deployment/store` |
