@@ -14,7 +14,8 @@ public final class Main {
    * @throws InterruptedException when stopped
    */
   public static void main(String[] args) throws InterruptedException {
-    JsonLog log = new JsonLog(System.err);
+    // first: every later line, the libraries' included, is one JSON object (VR-36)
+    JsonLog log = JsonLogging.install();
     StoreConfig config;
     try {
       config = StoreConfig.fromEnvironment(System.getenv());
