@@ -107,4 +107,15 @@ to buf.build); `scripts/generate-proto.sh --check` fails when it is stale.
 An invalid configuration logs `invalid configuration` and exits with code 2.
 PostgreSQL or NATS unreachable at start-up: the service logs the error with
 `"health":"degraded"` and retries with backoff (0.5 s doubling up to 30 s); it
-never crashes. Logs are one JSON object per line on standard error.
+never crashes. Logs are one JSON object per line on standard error (VR-36),
+the libraries' too: the `java.util.logging` records of Flyway, jnats and pgjdbc
+carry their `logger` (and the stack trace in `error`), any text printed to
+stdout or stderr becomes one JSON line per line with `source`, and an uncaught
+exception is one `error` line (`JsonLogging`, `JsonStdoutTest`).
+
+JVM options: `bin/store` already passes `-XX:MaxRAMPercentage=75` and
+`--sun-misc-unsafe-memory-access=allow` (protobuf-java, without the JDK's
+plain-text warning). Do not set `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or
+`_JAVA_OPTIONS`: the JVM launcher prints `Picked up ...` in plain text before
+any Java code runs. Extra options go in `JAVA_OPTS` or `STORE_OPTS`, which the
+start script passes without a message.

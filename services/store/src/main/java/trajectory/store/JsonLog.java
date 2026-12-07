@@ -20,20 +20,21 @@ public final class JsonLog {
 
   /** Writes an {@code info} line. */
   public void info(String msg, Map<String, String> fields) {
-    write("info", msg, fields);
+    log("info", msg, fields);
   }
 
   /** Writes a {@code warn} line. */
   public void warn(String msg, Map<String, String> fields) {
-    write("warn", msg, fields);
+    log("warn", msg, fields);
   }
 
   /** Writes an {@code error} line. */
   public void error(String msg, Map<String, String> fields) {
-    write("error", msg, fields);
+    log("error", msg, fields);
   }
 
-  private void write(String level, String msg, Map<String, String> fields) {
+  /** Writes a line at {@code level} ({@code info}, {@code warn} or {@code error}). */
+  void log(String level, String msg, Map<String, String> fields) {
     out.println(format(Instant.now(), level, msg, fields));
   }
 
