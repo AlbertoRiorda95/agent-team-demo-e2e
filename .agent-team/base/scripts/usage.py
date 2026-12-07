@@ -175,23 +175,44 @@ def opencode_bin():
                                              if os.access(p, os.X_OK)), None)
 
 
-def opencode_sessions(project):
+def _tail(text, n=300):
+    return " ".join((text or "").split())[-n:]
+
+
+def opencode_sessions(project, notes=None):
+    """The OpenCode sessions of this project. What went wrong goes in notes, so that an
+    empty table in CI says why (no session listed, other folders, export unreadable)."""
+    notes = [] if notes is None else notes
     exe = opencode_bin()
     if not exe:
         return None
     p = subprocess.run([exe, "session", "list", "--format", "json"], capture_output=True, text=True, timeout=120)
+    raw = p.stdout or ""
     try:
-        listed = json.loads(p.stdout or "[]")
+        listed = json.loads(raw[raw.find("["):] if "[" in raw else "[]")
     except ValueError:
-        return None
+        notes.append(f"`opencode session list` did not return JSON (exit {p.returncode}): "
+                     f"{_tail(raw) or _tail(p.stderr)}")
+        return []
+    if not listed:
+        notes.append(f"`opencode session list` ({exe}) listed no session (exit {p.returncode})"
+                     + (f": {_tail(p.stderr)}" if p.stderr.strip() else ""))
+    mine = [s for s in listed if os.path.realpath(s.get("directory") or "") == project]
+    if listed and not mine:
+        dirs = sorted({s.get("directory") or "?" for s in listed})
+        if os.environ.get("GITHUB_ACTIONS") or os.environ.get("CI"):
+            # a CI runner is fresh: every session on it is this job's
+            mine = listed
+            notes.append(f"no session in {project}; counted all {len(listed)} on this runner ({', '.join(dirs[:3])})")
+        else:
+            notes.append(f"no session in {project}; sessions are in {', '.join(dirs[:3])}")
     out = []
-    for s in listed:
-        if os.path.realpath(s.get("directory") or "") != project:
-            continue
+    for s in mine:
         e = subprocess.run([exe, "export", s["id"]], capture_output=True, text=True, timeout=120)
         try:
             data = json.loads(e.stdout[e.stdout.find("{"):])
         except ValueError:
+            notes.append(f"`opencode export {s['id']}` unreadable (exit {e.returncode}): {_tail(e.stderr or e.stdout)}")
             continue
         tokens, cost, calls, models = dict.fromkeys(FIELDS, 0), 0.0, 0, set()
         for m in data.get("messages", []):
@@ -207,7 +228,9 @@ def opencode_sessions(project):
                 calls += 1
             if info.get("modelID"):
                 models.add(f"{info.get('providerID')}/{info['modelID']}")
-        if calls:
+        if not calls:
+            notes.append(f"session {s['id']}: {len(data.get('messages', []))} messages, none with tokens")
+        else:
             out.append(record("opencode", s["id"], ", ".join(sorted(models)), iso(s.get("created")), tokens,
                               round(cost, 6), calls, round((s.get("updated", 0) - s.get("created", 0)) / 1000)))
     return out
@@ -267,7 +290,7 @@ def main(argv):
         if a.source in (None, "codex-sessions"):
             rows += codex_sessions(a.path or codex_dir, project)
         if a.source in (None, "opencode"):
-            found = opencode_sessions(project)
+            found = opencode_sessions(project, notes)
             if found is None and a.source == "opencode":
                 notes.append("opencode is not installed")
             rows += found or []
@@ -277,6 +300,8 @@ def main(argv):
     for n in notes:
         print(f"usage: {n}", file=sys.stderr)
     text = table(rows, a.title)
+    if notes and not rows:
+        text += "".join(f"\n- {n}" for n in notes) + "\n"
     print(text)
     if a.summary:
         with open(a.summary, "a", encoding="utf-8") as f:
