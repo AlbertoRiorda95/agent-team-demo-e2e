@@ -246,6 +246,11 @@ UI screens, workflows or CI files: read `docs/agents/ci.md`.
 - Small commits, messages in English, imperative mood.
 - Nobody pushes to `main`. Nobody merges. Nobody closes an issue.
 - If a requirement is ambiguous, stop and ask; do not guess.
+- Commands start in the repository root. Do not prefix them with `cd <dir> &&`:
+  in CI a compound command is checked part by part and `cd` is not allowed, so
+  the whole command is refused and the turn is lost. Pass the path to the
+  command instead (`npm --prefix web test`, `make -C services/store test`,
+  `git -C <dir>`), or run it from the root.
 - Context is cost: every turn reads again everything already loaded. Open
   only the files your task needs, read a `docs/agents/` file when a rule above
   sends you there, and read a large file by the part you need (search it, a
