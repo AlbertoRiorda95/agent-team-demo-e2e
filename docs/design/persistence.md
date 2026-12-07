@@ -40,7 +40,7 @@ a message or a log.
    consumer on `trajectories.computed`, validates it, inserts the launch row
    (status `stored`) and its samples (COPY) in one transaction into the
    tables of the prefix in force, commits, publishes `TrajectoryStored`
-   (JetStream, `Nats-Msg-Id` = launch_id) with the ack, then acks the input.
+   (JetStream, `Nats-Msg-Id` = `<launch_id>:stored`) with the ack, then acks the input.
 2. **Duplicate.** The launch_id is already in the tables of the prefix in
    force: nothing is written; store publishes `TrajectoryStored` again with
    the stored `sample_count` and acks (a store that crashed between commit
@@ -175,7 +175,7 @@ logged.
 `docs/api/` unchanged.
 
 ## Acceptance criteria
-- [ ] Integration (PostgreSQL and NATS in Testcontainers): a `TrajectoryComputed` with 6001 samples produces one launch row with every field and status `stored`, 6001 sample rows equal to the message, one `TrajectoryStored` with `sample_count` 6001 and `Nats-Msg-Id` = launch_id; the input is acked.
+- [ ] Integration (PostgreSQL and NATS in Testcontainers): a `TrajectoryComputed` with 6001 samples produces one launch row with every field and status `stored`, 6001 sample rows equal to the message, one `TrajectoryStored` with `sample_count` 6001 and `Nats-Msg-Id` = `<launch_id>:stored`; the input is acked.
 - [ ] The same message twice: still one launch row and 6001 samples; a second `TrajectoryStored` is published (JetStream may drop it within 2 min).
 - [ ] An invalid message: a `PipelineError`, no row, no redelivery.
 - [ ] PostgreSQL stopped, a message published, PostgreSQL started: the trajectory is stored without restarting store; `status.store` is `degraded` meanwhile.
