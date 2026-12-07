@@ -10,6 +10,10 @@
 # changes the default. The first run records the tool on the issue as a
 # runner:<tool> label, so changing AGENT_RUNNERS does not move a task that has
 # started. Only the jobs of the harnesses in the profile are here.
+# Who starts an agent: the issue's author must be an owner, member or
+# collaborator (an outsider's issue is never a prompt), and whoever adds the
+# label or writes the comment must have write access to the repository, and be
+# in the AGENT_ALLOWED_USERS variable when it is set (ci/agent-sender.sh).
 # agent-team:if team_tasks
 # agent:team runs like a role: one session of the team agent
 # (docs/roles/team.md) does the whole issue, without subagents.
@@ -70,10 +74,10 @@ jobs:
           RUNNERS: ${{ vars.AGENT_RUNNERS }}
           DEFAULT_RUNNER: ${{ vars.AGENT_DEFAULT_RUNNER || 'claude' }}
           RECORD_RUNNER: "1"
-          # an issue opened by an app (an agent reporting work for another role): who labeled it must have write access
-          CHECK_SENDER: ${{ github.event_name == 'issues' && !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association) && github.event.issue.user.login != 'github-actions[bot]' && '1' || '' }}
+          # who added the label or wrote the comment: write access to the repository,
+          # and one of AGENT_ALLOWED_USERS when it is set (ci/agent-sender.sh)
           SENDER: ${{ github.event.sender.login }}
-          AUTHOR: ${{ github.event.issue.user.login }}
+          ALLOWED_USERS: ${{ vars.AGENT_ALLOWED_USERS }}
         run: ./ci/agent-owner.sh github | tee -a "$GITHUB_OUTPUT"
       - if: steps.owner.outputs.role == ''
         env:
@@ -345,6 +349,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ needs.route.outputs.branch }}
+          persist-credentials: false   # the OpenCode action sets its own push credentials: two Authorization headers are refused
       # The team's registry (ci/registry.env): read token from the secret, else the job token
       - name: Registry login (read only)
         run: ./ci/registry.sh login

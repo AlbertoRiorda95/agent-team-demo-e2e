@@ -258,6 +258,10 @@
    "harness_claude"
   ],
   [
+   "scripts/hooks/web-query.sh",
+   ""
+  ],
+  [
    "scripts/hooks/*",
    "harness_claude or harness_codex"
   ],
@@ -336,6 +340,10 @@
   [
    ".gitlab/ci/agents.yml",
    "ci_gitlab and ci_agents"
+  ],
+  [
+   "ci/agent-sender.sh",
+   "ci_github and ci_agents"
   ],
   [
    "ci/agent-owner.sh",

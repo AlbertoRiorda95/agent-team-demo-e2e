@@ -1,7 +1,9 @@
 # .github/dependabot.yml
 # CUSTOMIZE: with a team registry (ci/registry.env), Dependabot needs it too, with
 # a read-only token in the Dependabot secret DEPENDABOT_REGISTRY_TOKEN, and each
-# ecosystem entry lists it (registries: [team]):
+# ecosystem entry lists it (registries: [team]). For npm also commit a root .npmrc
+# naming the scope's registry (@scope:registry=URL, no token), or Dependabot fails
+# with private_registry_config_not_found:
 # registries:
 #   team:
 #     type: npm-registry
