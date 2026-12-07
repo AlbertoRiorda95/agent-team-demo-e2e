@@ -41,6 +41,10 @@ dependencies {
 
 application {
     mainClass = "trajectory.store.Main"
+    // in bin/store, not in JAVA_TOOL_OPTIONS: the launcher prints "Picked up
+    // JAVA_TOOL_OPTIONS" in plain text, and every line must be JSON (VR-36).
+    // protobuf-java uses sun.misc.Unsafe: allow it without the JDK's plain-text warning.
+    applicationDefaultJvmArgs = listOf("-XX:MaxRAMPercentage=75", "--sun-misc-unsafe-memory-access=allow")
 }
 
 tasks.withType<JavaCompile>().configureEach {
@@ -49,6 +53,9 @@ tasks.withType<JavaCompile>().configureEach {
 
 tasks.test {
     useJUnitPlatform()
+    // JsonStdoutTest starts the real start script of installDist
+    dependsOn(tasks.installDist)
+    systemProperty("store.bin", layout.buildDirectory.file("install/store/bin/store").get().asFile.absolutePath)
     testLogging {
         events("passed", "skipped", "failed")
     }
