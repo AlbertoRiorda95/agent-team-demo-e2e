@@ -6,7 +6,8 @@
 # Conan (services/propagator) and colcon (ROS2) have no Dependabot ecosystem.
 version: 2
 updates:
-  # tools/replay-check installs the library from the registry (outside the workspaces)
+  # tools/replay-check installs the library from the registry (outside the workspaces):
+  # it is the consumer that gets the pull request when a new version is published
   - package-ecosystem: npm
     directory: /tools/replay-check
     registries:
