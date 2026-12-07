@@ -24,7 +24,7 @@ import trajectory.v1.Trajectory.TrajectoryStored;
  *
  * <ul>
  *   <li>stored or duplicate: {@code TrajectoryStored} on JetStream ({@code Nats-Msg-Id} =
- *       launch_id), then ack;
+ *       {@code <launch_id>:stored}), then ack;
  *   <li>rejected: term, {@code PipelineError};
  *   <li>database unavailable: nak with a 5 s delay, degraded, then a pause with {@link Backoff}.
  * </ul>
@@ -180,7 +180,7 @@ public final class TrajectoryConsumer implements AutoCloseable {
         .publish(
             Subjects.TRAJECTORIES_STORED,
             stored.toByteArray(),
-            PublishOptions.builder().messageId(s.launchId()).build());
+            PublishOptions.builder().messageId(Subjects.storedMsgId(s.launchId())).build());
   }
 
   private void reportError(StoreTrajectory.Rejected r) {
