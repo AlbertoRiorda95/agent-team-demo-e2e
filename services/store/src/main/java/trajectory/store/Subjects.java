@@ -24,4 +24,16 @@ public final class Subjects {
   public static final String TRAJECTORIES_STREAM = "TRAJECTORIES";
   /** The durable pull consumer, shared by the replicas. */
   public static final String DURABLE = "store";
+
+  /**
+   * The {@code Nats-Msg-Id} of the {@code TrajectoryStored} of a launch: {@code <launch_id>:stored}.
+   * Not the bare launch_id, which the {@code trajectories.computed} message of the same launch
+   * already uses on the same stream (proto/README.md > Encoding).
+   *
+   * @param launchId the launch_id of the trajectory
+   * @return the deduplication id
+   */
+  public static String storedMsgId(String launchId) {
+    return launchId + ":stored";
+  }
 }
