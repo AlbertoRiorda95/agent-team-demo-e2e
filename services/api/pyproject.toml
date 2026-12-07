@@ -23,7 +23,7 @@ dev = [
     "pytest==9.2.0",
     "ruff==0.17.6",
     "testcontainers[nats]==4.15.0",
-    "types-protobuf==6.32.1.20260221",
+    "types-protobuf==7.35.1.20261122",
 ]
 
 [build-system]
