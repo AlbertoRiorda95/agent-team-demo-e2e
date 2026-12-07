@@ -28,11 +28,13 @@ Polyglot monorepo:
 ## Commands
 Run them from the repository root, as written.
 - Install: `npm ci` (web apps, proto lib); `uv sync --directory services/api`;
-  `conan install services/propagator --build=missing`; the Gradle wrapper of
-  `services/store` downloads the rest.
+  `conan install services/propagator --build=missing -s compiler.cppstd=20`
+  (as CI; it writes the toolchain in `services/propagator/build/Release/generators/`,
+  where the `release` preset reads it, not in the current folder); the Gradle
+  wrapper of `services/store` downloads the rest.
 - Test:
   - api: `uv run --directory services/api pytest` (one file: `uv run --directory services/api pytest tests/test_x.py`)
-  - propagator: `cmake -S services/propagator --preset release`, then `cmake --build services/propagator/build/Release`, then `ctest --test-dir services/propagator/build/Release --output-on-failure --no-tests=error --timeout 60` (the settings of the `release` test preset)
+  - propagator: `cmake -S services/propagator --preset release`, then `cmake --build services/propagator/build/Release`, then `ctest --test-dir services/propagator/build/Release --output-on-failure --no-tests=error --timeout 60` (the settings of the `release` test preset; the NATS integration tests need `ci/nats-test.sh up` and `NATS_TEST_URL`, else they are skipped)
   - ros2-publisher: `ci/ros2-publisher.sh test` in a ROS2 Jazzy container (as the CI `ros2-publisher` job)
   - gazebo-scene: `ci/gazebo-scene.sh test` in a ROS2 Jazzy container (as the CI `gazebo-scene` job; the workspace steps are in `services/gazebo-scene/README.md`)
   - store: `services/store/gradlew -p services/store test` (one class: `services/store/gradlew -p services/store test --tests '<Class>'`)
