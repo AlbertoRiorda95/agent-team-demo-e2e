@@ -78,7 +78,7 @@ for (const s of screens) {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect.soft(overflow, 'horizontal scroll in px').toBeLessThanOrEqual(0);
 
-    const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
     expect.soft(axe.violations.map(v => `${v.id}: ${v.help}`), 'accessibility (axe)').toEqual([]);
 
     if (info.project.use.hasTouch) {
@@ -125,7 +125,7 @@ test('Stop: Cancel changes nothing, Confirm posts and the row shows 0/0', async 
   await expect(dialog).toContainText('Launches wait in JetStream until it is started again.');
   await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
   await page.screenshot({ path: info.outputPath('stop-dialog.png'), fullPage: true });
-  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   expect.soft(axe.violations.map(v => v.id), 'accessibility (axe)').toEqual([]);
 
   await page.keyboard.press('Escape');
