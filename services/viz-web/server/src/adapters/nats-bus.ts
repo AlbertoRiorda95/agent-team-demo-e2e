@@ -13,6 +13,8 @@
 // - The server never crashes because NATS is down: the connection is retried
 //   for ever, and the subscription is set up again (with a backoff) when it
 //   fails, for example while the stream does not exist yet.
+// - Until the first connection, every failed attempt is logged as an error
+//   (docs/design/foundations.md), and `close()` stops the attempts.
 import { connect, type NatsConnection } from '@nats-io/transport-node';
 import {
   DeliverPolicy,
@@ -149,29 +151,40 @@ export class NatsBus implements Bus {
   }
 
   async #run(): Promise<void> {
-    let nc: NatsConnection;
-    try {
-      this.#connecting = connect({
-        servers: this.#options.url,
-        name: this.#options.name,
-        waitOnFirstConnect: true, // retry the first connection too
-        maxReconnectAttempts: -1,
-        reconnectTimeWait: this.#options.reconnectTimeWaitMs,
-      });
-      nc = await this.#connecting;
-    } catch (error) {
-      if (!this.#closed) this.#log.error({ err: error }, 'cannot connect to NATS');
-      return;
-    }
-    if (this.#closed) {
-      await nc.close();
-      return;
-    }
+    const nc = await this.#connectFirst();
+    if (nc === undefined) return; // closed before NATS was reachable: close() closes it
     this.#nc = nc;
     this.#log.info({ server: nc.getServer() }, 'connected to NATS');
     this.#setConnected(true);
     void this.#watchConnection(nc);
     await Promise.all(this.#consumptions.map((c) => this.#keepConsuming(nc, c)));
+  }
+
+  /**
+   * The first connection, one attempt at a time until NATS answers or the bus
+   * is closed. nats.js could retry it on its own (`waitOnFirstConnect`), but
+   * then reports no failed attempt and cannot be stopped. Once connected,
+   * nats.js reconnects for ever by itself.
+   */
+  async #connectFirst(): Promise<NatsConnection | undefined> {
+    const retryInMs = this.#options.reconnectTimeWaitMs;
+    while (!this.#closed) {
+      this.#connecting = connect({
+        servers: this.#options.url,
+        name: this.#options.name,
+        maxReconnectAttempts: -1,
+        reconnectTimeWait: this.#options.reconnectTimeWaitMs,
+      });
+      try {
+        const nc = await this.#connecting;
+        return this.#closed ? undefined : nc;
+      } catch (error) {
+        if (this.#closed) return undefined;
+        this.#log.error({ err: error, retry_in_ms: retryInMs }, 'NATS is unreachable, retrying');
+      }
+      await this.#sleep(retryInMs);
+    }
+    return undefined;
   }
 
   /** Consumes the subject until the bus is closed, setting it up again when it fails. */
