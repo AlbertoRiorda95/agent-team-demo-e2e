@@ -24,3 +24,4 @@ Gazebo chapter run (issue #30), 2026-11-30:
 
 **Why:** these cost time to rediscover, and the run has a limited time budget.
 **How to apply:** use these for any later verification re-run, the Gazebo chapter included. Check them against `compose.yml` and `deploy/k8s/` first, because they may have changed.
+- 2026-12-07 (issue #227): a full compose build took about 20 min. The `psql_su` shortcut greps `.env`; with `--env-file .env.example` read `POSTGRES_USER` from `.env.example` instead. A single-check re-run (one launch) fits easily in one run.
