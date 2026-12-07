@@ -26,23 +26,24 @@ Polyglot monorepo:
 - The web apps and `libs/` are npm workspaces of the root `package.json`.
 
 ## Commands
-Run them from the repository root unless a folder is given.
-- Install: `npm ci` (web apps, proto lib); `uv sync` in `services/api`;
-  `conan install . --build=missing` in `services/propagator`; `./gradlew`
-  downloads the rest in `services/store`.
+Run them from the repository root, as written.
+- Install: `npm ci` (web apps, proto lib); `uv sync --directory services/api`;
+  `conan install services/propagator --build=missing`; the Gradle wrapper of
+  `services/store` downloads the rest.
 - Test:
-  - api: `cd services/api && uv run pytest` (one file: `uv run pytest tests/test_x.py`)
-  - propagator: `cd services/propagator && cmake --preset release && cmake --build --preset release && ctest --preset release`
-  - ros2-publisher: `cd services/ros2-publisher && colcon build && colcon test && colcon test-result --verbose`
+  - api: `uv run --directory services/api pytest` (one file: `uv run --directory services/api pytest tests/test_x.py`)
+  - propagator: `cmake -S services/propagator --preset release`, then `cmake --build services/propagator/build/Release`, then `ctest --test-dir services/propagator/build/Release --output-on-failure --no-tests=error --timeout 60` (the settings of the `release` test preset)
+  - ros2-publisher: `ci/ros2-publisher.sh test` in a ROS2 Jazzy container (as the CI `ros2-publisher` job)
   - gazebo-scene: `ci/gazebo-scene.sh test` in a ROS2 Jazzy container (as the CI `gazebo-scene` job; the workspace steps are in `services/gazebo-scene/README.md`)
-  - store: `cd services/store && ./gradlew test` (one class: `./gradlew test --tests '<Class>'`)
+  - store: `services/store/gradlew -p services/store test` (one class: `services/store/gradlew -p services/store test --tests '<Class>'`)
   - web apps, proto lib: `npm test --workspaces --if-present` (one app: `npm test -w @agent-team-demo-e2e/viz-web`; one file: `npx vitest run <file>`)
   - UI: `npx playwright test`
 - Lint: `npm run lint` (ESLint, web apps; one file: `npx eslint <file>`);
-  `cd services/api && uv run ruff check . && uv run ruff format --check .`;
+  `uv run --directory services/api ruff check .`, then
+  `uv run --directory services/api ruff format --check .`;
   `clang-format --dry-run --Werror` on the C++ sources; `npx buf lint` and
   `npx buf breaking --against '.git#branch=main'` on `proto/`.
-- Type check: `npm run typecheck` (vue-tsc); `cd services/api && uv run mypy .`;
+- Type check: `npm run typecheck` (vue-tsc); `uv run --directory services/api mypy .`;
   clang-tidy through the CMake preset of `services/propagator`.
 - Generate code from `proto/`: `npx buf generate`.
 - Dev: `docker compose up` (NATS, PostgreSQL, the services); `npm run dev -w
