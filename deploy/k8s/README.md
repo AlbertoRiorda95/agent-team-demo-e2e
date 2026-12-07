@@ -96,15 +96,16 @@ To remove the system: `deploy/k8s/down.sh` (keeps the data) or
 ### Access control of control-web
 control-web runs as the ServiceAccount `control-web`: read the deployments,
 statefulsets and pods of `trajectory`, scale its deployments, nothing else.
-To check it:
+To check it (a subresource needs `--subresource`: in `deployments/scale`,
+`kubectl auth can-i` reads `scale` as the name of a deployment):
 
     sa=system:serviceaccount:trajectory:control-web
-    kubectl auth can-i patch deployments/scale -n trajectory --as $sa   # yes
-    kubectl auth can-i list statefulsets -n trajectory --as $sa         # yes
-    kubectl auth can-i delete deployments -n trajectory --as $sa        # no
-    kubectl auth can-i patch deployments -n trajectory --as $sa         # no
-    kubectl auth can-i patch deployments/scale -n default --as $sa      # no
-    kubectl auth can-i get secrets -n trajectory --as $sa               # no
+    kubectl auth can-i patch deployments --subresource=scale -n trajectory --as $sa   # yes
+    kubectl auth can-i list statefulsets -n trajectory --as $sa                       # yes
+    kubectl auth can-i delete deployments -n trajectory --as $sa                      # no
+    kubectl auth can-i patch deployments -n trajectory --as $sa                       # no
+    kubectl auth can-i patch deployments --subresource=scale -n default --as $sa      # no
+    kubectl auth can-i get secrets -n trajectory --as $sa                             # no
 
 ### Troubleshooting
 | Symptom | Fix |
