@@ -13,10 +13,11 @@
 # objects stay unchanged), the init Jobs run again (both are idempotent), and
 # only the deployments whose Secrets changed restart (checksum annotation).
 # It talks only to the minikube context, never to the current kubectl context.
+# It runs from any folder, and needs a minikube node with the docker runtime.
 # No value of the dotenv file is ever printed, logged or passed as an argument.
 set -euo pipefail
 
-root=$(cd "$(dirname "$0")/../.." && pwd)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 base="$root/deploy/k8s"
 namespace=trajectory
 profile=${MINIKUBE_PROFILE:-minikube}
@@ -28,7 +29,7 @@ build=true
 case "${1:-}" in
   "") ;;
   --skip-build) build=false ;;
-  -h | --help) sed -n '2,16p' "$0"; exit 0 ;;
+  -h | --help) sed -n '2,17p' "$0"; exit 0 ;;
   *) echo "usage: $0 [--skip-build]" >&2; exit 2 ;;
 esac
 
@@ -43,7 +44,9 @@ sha256() {
 }
 
 # --- 1. tools and the dotenv file, before anything touches the cluster -------
-for tool in minikube kubectl; do
+tools="minikube kubectl"
+$build && tools="$tools docker" # the images are built with the host's docker CLI
+for tool in $tools; do
   command -v "$tool" >/dev/null 2>&1 || fail "$tool is not installed (see deploy/k8s/README.md > Prerequisites)"
 done
 [ -f "$env_file" ] || fail "$env_file not found: copy .env.example to .env at the repository root and set the values"
@@ -84,9 +87,22 @@ fi
 # --- 2. minikube and the ingress addon ---------------------------------------
 step "minikube profile $profile"
 if ! minikube -p "$profile" status --format '{{.Host}} {{.APIServer}}' 2>/dev/null | grep -q '^Running Running'; then
-  fail "minikube profile $profile is not running: start it with 'minikube start -p $profile --cpus 4 --memory 8g'"
+  fail "minikube profile $profile is not running: start it with 'minikube start -p $profile --container-runtime=docker --cpus 4 --memory 8g --disk-size 30g'"
 fi
 k get --raw /readyz >/dev/null || fail "kubectl cannot reach the context $profile: run 'minikube -p $profile update-context'"
+
+# The images are built with the host's docker CLI straight into the node's
+# docker daemon, so the node must run the docker runtime. minikube's default
+# runtime is containerd on recent versions, where 'minikube docker-env' still
+# succeeds but the build fails: check the runtime the node reports instead.
+runtime=$(k get nodes -o jsonpath='{.items[0].status.nodeInfo.containerRuntimeVersion}') ||
+  fail "cannot read the container runtime of the profile $profile"
+case "$runtime" in
+  docker://*) echo "container runtime: $runtime" ;;
+  *)
+    fail "the minikube profile $profile runs the container runtime '${runtime%%://*}', this script needs docker; nothing was applied. Recreate it: 'minikube -p $profile delete' then 'minikube start -p $profile --container-runtime=docker --cpus 4 --memory 8g --disk-size 30g' (see deploy/k8s/README.md > Prerequisites)"
+    ;;
+esac
 
 step "ingress addon"
 minikube -p "$profile" addons enable ingress
@@ -96,24 +112,18 @@ k -n ingress-nginx rollout status deployment/ingress-nginx-controller --timeout=
 # --- 3. images, into minikube's image store (no registry) --------------------
 if $build; then
   step "images (trajectory/<service>:dev)"
-  if docker_env=$(minikube -p "$profile" docker-env --shell bash 2>/dev/null) && command -v docker >/dev/null 2>&1; then
-    # docker runtime: build with the host's docker CLI straight into minikube's daemon
-    # (BuildKit: the per-Dockerfile .dockerignore files and TARGETARCH)
-    (
-      eval "$docker_env"
-      for svc in $services; do
-        echo "--- $svc"
-        DOCKER_BUILDKIT=1 docker build -t "trajectory/$svc:dev" -f "services/$svc/Dockerfile" "$root"
-      done
-    )
-  else
-    # other runtimes (containerd, cri-o): minikube builds on the node
+  docker_env=$(minikube -p "$profile" docker-env --shell bash) ||
+    fail "'minikube -p $profile docker-env' failed: the images cannot be built into minikube"
+  # build with the host's docker CLI straight into minikube's daemon (BuildKit:
+  # the per-Dockerfile .dockerignore files and TARGETARCH); every path is
+  # absolute, so the script works from any folder
+  (
+    eval "$docker_env"
     for svc in $services; do
       echo "--- $svc"
-      minikube -p "$profile" image build -t "trajectory/$svc:dev" -f "services/$svc/Dockerfile" \
-        --build-env=DOCKER_BUILDKIT=1 "$root"
+      DOCKER_BUILDKIT=1 docker build -t "trajectory/$svc:dev" -f "$root/services/$svc/Dockerfile" "$root"
     done
-  fi
+  )
 fi
 
 # --- 4. namespace and Secrets ------------------------------------------------

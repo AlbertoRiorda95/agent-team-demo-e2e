@@ -33,6 +33,13 @@ metadata:
 - Writing a manifest whose comment names the dotenv file through a Bash heredoc
   is blocked by the hook: use the Write tool. See [[ci-sandbox-limits]], [[compose-nats]].
 
+- minikube >= 1.39 defaults to containerd, where `minikube docker-env` still
+  succeeds (so it is no runtime test). up.sh (#212) reads the node's
+  `containerRuntimeVersion` and stops unless `docker://`; the `minikube image
+  build` fallback was removed. Every path in up.sh must be `$root`-absolute:
+  the verification run calls it from `/tmp`. Fake-tool tests: run with
+  `env -C /tmp` and a fake docker that fails on a missing `-f` file.
+
 **Why:** each point cost a step on #149 or is a trap for tasks 6 and 7.
 
 **How to apply:** read this before changing deploy/k8s, up.sh, or the k8s CI job.
