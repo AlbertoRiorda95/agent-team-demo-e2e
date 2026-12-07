@@ -12,6 +12,7 @@ import io.nats.client.Nats;
 import io.nats.client.PublishOptions;
 import io.nats.client.Subscription;
 import io.nats.client.api.ConsumerInfo;
+import io.nats.client.api.MessageInfo;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -125,7 +126,7 @@ class StoreIntegrationTest {
   private static TrajectoryStored nextStored(Subscription sub, String launchId) throws Exception {
     Message m = sub.nextMessage(WAIT);
     assertNotNull(m, "no TrajectoryStored; logs: " + LOGS.toString(StandardCharsets.UTF_8));
-    assertEquals(launchId, m.getHeaders().getFirst("Nats-Msg-Id"));
+    assertEquals(launchId + ":stored", m.getHeaders().getFirst("Nats-Msg-Id"));
     TrajectoryStored stored = TrajectoryStored.parseFrom(m.getData());
     assertEquals(launchId, stored.getLaunchId());
     return stored;
@@ -206,6 +207,46 @@ class StoreIntegrationTest {
             "\"msg\":\"trajectory\",\"launch_id\":\"" + t.getLaunchId()
                 + "\",\"outcome\":\"stored\",\"samples\":\"6001\",\"duration_ms\":"),
         logs);
+  }
+
+  /**
+   * Waits until the last message of {@code subject} on the {@code TRAJECTORIES} stream is the one of
+   * {@code launchId}. Read from the stream, not a core subscription: a core subscriber also gets a
+   * message that JetStream drops as a duplicate.
+   */
+  private static MessageInfo awaitOnStream(String subject, String launchId) throws Exception {
+    long deadline = System.nanoTime() + WAIT.toNanos();
+    String last = "none";
+    while (true) {
+      try {
+        MessageInfo m =
+            nats.jetStreamManagement().getLastMessage(Subjects.TRAJECTORIES_STREAM, subject);
+        last = m.getHeaders() == null ? "no headers" : m.getHeaders().getFirst("Nats-Msg-Id");
+        if (m.getHeaders() != null && last != null && last.startsWith(launchId)) {
+          return m;
+        }
+      } catch (JetStreamApiException e) {
+        last = e.getMessage(); // no message on the subject yet
+      }
+      if (System.nanoTime() > deadline) {
+        throw new AssertionError(
+            "no " + subject + " of " + launchId + " on the stream; last: " + last);
+      }
+      Thread.sleep(100);
+    }
+  }
+
+  @Test
+  void bothMessagesOfOneLaunchReachTheStream() throws Exception {
+    TrajectoryComputed t = Trajectories.valid(10);
+    publish(t, true); // Nats-Msg-Id = launch_id, as the propagator does
+
+    MessageInfo computed = awaitOnStream(Subjects.TRAJECTORIES_COMPUTED, t.getLaunchId());
+    assertEquals(t.getLaunchId(), computed.getHeaders().getFirst("Nats-Msg-Id"));
+    MessageInfo confirmation = awaitOnStream(Subjects.TRAJECTORIES_STORED, t.getLaunchId());
+    assertEquals(t.getLaunchId() + ":stored", confirmation.getHeaders().getFirst("Nats-Msg-Id"));
+    assertEquals(t.getLaunchId(), TrajectoryStored.parseFrom(confirmation.getData()).getLaunchId());
+    awaitSettled();
   }
 
   @Test
