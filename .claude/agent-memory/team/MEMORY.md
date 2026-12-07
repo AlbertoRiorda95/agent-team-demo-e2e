@@ -1,1 +1,2 @@
 - [Verification runs](project_compose-verification-runs.md) — compose/minikube/Gazebo-on-Xvfb: env file, base64 key, build times, minikube runtime, hooks
+- [Verification gaps refresh](project_verification-gaps.md) — check VR issues and open alignment entries, not only tests

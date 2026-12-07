@@ -62,7 +62,7 @@ in its own task.
 ## Traceability
 Test names: pytest `file::test`; GoogleTest `file Suite.Name`; JUnit
 `Class.method`; Vitest and Playwright `file` › "title". CI jobs: `api`,
-`propagator`, `ros2-publisher`, `gazebo-scene`, `store`, `web`, `ui` (`.github/workflows/ci.yml`).
+`propagator`, `ros2-publisher`, `gazebo-scene`, `store`, `web`, `ui`, `k8s` (`.github/workflows/ci.yml`).
 Environments: C = compose, M = minikube.
 
 ### Launch (project.md > Core flows 1)
@@ -127,7 +127,7 @@ Environments: C = compose, M = minikube.
 | VR-33 | Failures go on `pipeline.errors`; an invalid NATS message is rejected, logged and never passed on | project.md > Errors; proto/README.md > Encoding | auto `PropagatorOnNats.AnInvalidLaunchIsAPipelineErrorAndIsNotRedelivered`, `PropagatorOnNats.AnUndecodableMessageIsAPipelineError` (`propagator`); `Ros2PublisherOnNats.AnInvalidTrajectoryIsAPipelineErrorNothingOnRos2AndNotRedelivered` (`ros2-publisher`); `StoreIntegrationTest.anInvalidMessageIsReportedNotStoredNotRedelivered` (`store`); `services/viz-web/server/test/integration/live.test.ts` › "does not push a message that does not decode and reports one PipelineError", `services/control-web/server/test/integration/nats.test.ts` › "reports a heartbeat that does not decode on pipeline.errors" (`web`); manual [nf#3](non-functional.md#nf3-an-invalid-nats-message-is-rejected-and-reported-never-passed-on) | C, M |
 | VR-34 | Delivery at least once; every consumer idempotent on `launch_id` | project.md > Errors | auto `StoreIntegrationTest.theSameMessageTwiceIsStoredOnceAndConfirmedTwice` (`store`); `pipeline_test.cpp` `HandleTrajectory.SendsAValidTrajectoryOnceThenReportsDuplicates` (`ros2-publisher`); `HandleLaunch.IsDeterministic` (`propagator`); `services/viz-web/server/test/integration/nats.test.ts` › "lists a launch delivered twice once", `services/viz-web/server/test/live.test.ts` › "sends the same trajectory delivered twice once" (`web`); manual [storage#2](storage.md#storage2-one-launch-is-stored-once) | C, M |
 | VR-35 | NATS down: every service reports `down`/`degraded`, retries with backoff, recovers without restart | project.md > Integrations | auto `services/api/tests/test_healthz.py::test_nats_bus_keeps_retrying_when_nats_is_unreachable` (`api`); `smoke_test.cpp` `Propagator.UnreachableNatsIsDegradedNotAnError`, `Propagator.BackoffDoublesUpToTheCap` (`propagator`); `Ros2PublisherStartUp.NatsDownIsRetriedWithoutExiting` (`ros2-publisher`); `StoreServiceTest.unreachableNatsIsDegradedAndRetried`, `BackoffTest.doublesFromHalfASecondUpToThirtySeconds` (`store`); `services/viz-web/server/test/integration/nats.test.ts` › "degrades without NATS, keeps serving the record and recovers without a restart", `services/control-web/server/test/integration/nats.test.ts` › "shows the bus disconnected while NATS is down, and recovers" (`web`); manual [nf#4](non-functional.md#nf4-nats-down-every-service-degrades-and-recovers-without-a-restart) | C, M |
-| VR-36 | Structured JSON logs in every service | project.md Non-functional | auto `services/api/tests/test_launches.py::test_one_log_line_per_request` (`api`); `smoke_test.cpp` `Propagator.LogsOneEscapedJsonLine` (`propagator`); `service_test.cpp` `LogJson.WritesOneEscapedLine` (`ros2-publisher`); `JsonLogTest.writesOneEscapedJsonObject` (`store`); manual [nf#1](non-functional.md#nf1-every-service-logs-one-json-object-per-line) (all six, the only check for viz-web and control-web) | C, M |
+| VR-36 | Structured JSON logs in every service | project.md Non-functional | auto `services/api/tests/test_launches.py::test_one_log_line_per_request` (`api`); `smoke_test.cpp` `Propagator.LogsOneEscapedJsonLine` (`propagator`); `service_test.cpp` `LogJson.WritesOneEscapedLine` (`ros2-publisher`); `JsonLogTest.writesOneEscapedJsonObject` (`store`); `services/viz-web/server/test/json-logs.test.ts` › "writes every line of a normal run, info and error alike, as one JSON object", › "writes an invalid configuration at start-up as one JSON error line and exits 1", `services/viz-web/server/test/nats-unreachable.test.ts` › "writes one structured JSON error line for every failed connection attempt", `services/control-web/server/test/json-logs.test.ts` › "writes every line of a normal run, info and error alike, as one JSON object", › "writes an invalid configuration at start-up as one JSON error line and exits 1", `services/control-web/server/test/nats-unreachable.test.ts` › "writes one structured JSON error line for every failed connection attempt" (`web`); manual [nf#1](non-functional.md#nf1-every-service-logs-one-json-object-per-line) (all six). Partial for store: see Gaps | C, M |
 | VR-37 | No secret in a log | project.md Non-functional (secrets) | auto `smoke_test.cpp` `Propagator.RunNeverLogsCredentials` (`propagator`); `StoreServiceTest.errorsAreOneLineWithoutNatsCredentials`, `StoreConfigTest.passwordAndNatsCredentialsAreNotPrinted` (`store`); `services/viz-web/server/test/config.test.ts` › "never puts the password in an error" (`web`); manual [nf#2](non-functional.md#nf2-no-secret-in-the-logs), [control#6](control.md#control6-the-db-write-credentials-are-write-only) | C, M |
 | VR-38 | Latest Chrome and Firefox; designed for 1280 px, usable down to 768 px | project.md Non-functional | auto the Playwright projects `*-tablet-768`, `*-desktop-1280` (Chromium) of `playwright.config.ts`, every test of `e2e/` (`ui`); manual [nf#5](non-functional.md#nf5-browsers-and-widths-ui) (Firefox only by hand) | C, M |
 | VR-39 | WCAG 2.2 AA for the controls and forms | project.md Non-functional | auto the axe checks (`wcag2a`, `wcag2aa` tags) in `e2e/viz-web/ui.spec.ts`, `e2e/control-web/ui.spec.ts`, `e2e/control-web/config.spec.ts` › "three cards with defaults, layout and accessibility"; `e2e/viz-web/ui.spec.ts` › "keyboard focus is visible" (`ui`); manual [nf#6](non-functional.md#nf6-keyboard-and-accessibility-ui). Partial: see Gaps | C, M |
@@ -145,7 +145,7 @@ Manual procedures in [kubernetes.md](kubernetes.md) and the minikube part of
 | VR-45 | The control-web ServiceAccount may only get/list/watch deployments, statefulsets and pods and update `deployments/scale` in its namespace; Start/Stop scale the real deployments | project.md > Users and roles, flow 7; kubernetes-deployment.md flow 6 | auto `services/control-web/server/test/kubectl-cluster.test.ts` › "scales a deployment to 0 and to 1" (`web`, fake `kubectl`); manual [k8s#6](kubernetes.md#k8s6-control-web-may-only-read-the-workloads-and-scale-deployments-in-its-namespace), [k8s#5](kubernetes.md#k8s5-start-and-stop-scale-the-real-deployments) | M (n/a on compose) |
 | VR-46 | DB credentials as Kubernetes Secrets; the viz-web read-only user has its own Secret; `STORE_CONFIG_KEY` from a Secret | project.md Non-functional (secrets) | manual [k8s#7](kubernetes.md#k8s7-secrets-three-of-them-separate-db-credentials-no-value-anywhere) | M (n/a on compose) |
 | VR-47 | Reachable only inside minikube and through the local ingress `trajectory.local` | project.md > Users and roles | manual [k8s#8](kubernetes.md#k8s8-reachable-only-inside-minikube-and-through-the-ingress), [setup#m4](setup.md#setupm4-the-hosts-resolve-to-the-ingress-health-endpoints) | M (n/a on compose) |
-| VR-48 | One script brings the whole system up on a fresh minikube, every pod ready; a second run changes nothing | project.md > Roadmap M6; kubernetes-deployment.md flow 1 | manual [setup#m2](setup.md#setupm2-bring-up-from-zero), [setup#m3](setup.md#setupm3-every-pod-is-ready-both-jobs-complete), [setup#m7](setup.md#setupm7-a-second-run-changes-nothing) | M (n/a on compose) |
+| VR-48 | One script brings the whole system up on a fresh minikube, every pod ready; a second run changes nothing | project.md > Roadmap M6; kubernetes-deployment.md flow 1 | manual [setup#m2](setup.md#setupm2-bring-up-from-zero), [setup#m3](setup.md#setupm3-every-pod-is-ready-both-jobs-complete), [setup#m7](setup.md#setupm7-a-second-run-changes-nothing); related auto `ci/k8s-validate.sh` (`k8s`: `deploy/k8s/generated/` matches its sources, the base renders with `kubectl kustomize`, every object passes `kubeconform -strict`; no cluster). Partial: see Gaps | M (n/a on compose) |
 
 ### Gazebo scene (gazebo-scene.md; compose profile `gazebo`)
 Manual procedures in [gazebo.md](gazebo.md), compose only (the scene is not
@@ -182,14 +182,20 @@ Listed, not fixed:
 ## Gaps
 Requirements without verification, or only partly verified. Each becomes its
 own task for the owning role; this document does not write tests.
-- VR-48 (bring-up on minikube), partial: no CI job renders and validates
-  `deploy/k8s/` yet (kubernetes-deployment row 7, `kustomize build` and
-  `kubeconform`), and nothing checks `up.sh` automatically; only setup#m2,
-  setup#m3, setup#m7 by hand. Owner: devops (`.github/workflows/`, `ci/`).
+- VR-48 (bring-up on minikube), partial: the CI job `k8s`
+  (`ci/k8s-validate.sh`) renders and validates `deploy/k8s/` without a cluster,
+  but nothing runs `up.sh` on a minikube automatically: a fresh bring-up, every
+  pod ready and the second run changing nothing are checked only by hand
+  (setup#m2, setup#m3, setup#m7). Owner: devops (`.github/workflows/`, `ci/`).
 - VR-39 (WCAG 2.2 AA), partial: the axe checks enable only the `wcag2a` and
   `wcag2aa` tags (WCAG 2.0 rules); the rules of WCAG 2.1 and 2.2 (`wcag21aa`,
   `wcag22aa`, for example target size) are not checked automatically, and the
-  manual check nf#6 covers the keyboard only. Owner: frontend (`e2e/`).
-- VR-36 (JSON logs), partial: no automated test asserts the log format of the
-  viz-web and control-web servers; only the manual check nf#1 covers them.
-  Owner: backend (`services/viz-web/server/`, `services/control-web/server/`).
+  manual check nf#6 covers the keyboard only. Owner: frontend (`e2e/`), task
+  #214 (open).
+- VR-36 (JSON logs), partial for store only: every service has an automated
+  test of its log format, but the manual check nf#1 still finds one plain-text
+  line in the store's log on compose and minikube, the JVM launcher's
+  `Picked up JAVA_TOOL_OPTIONS: ...`, as long as `compose.yml` and
+  `deploy/k8s/store/deployment.yaml` set `JAVA_TOOL_OPTIONS`
+  (`docs/alignment/2026-12-07-210.md`). Owner: devops (`compose.yml`,
+  `deploy/`).
