@@ -51,7 +51,7 @@ async function check(page: Page, info: import('@playwright/test').TestInfo, name
   await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect.soft(overflow, 'horizontal scroll in px').toBeLessThanOrEqual(0);
-  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
   expect.soft(axe.violations.map(v => `${v.id}: ${v.help}`), 'accessibility (axe)').toEqual([]);
   if (info.project.use.hasTouch) {
     const small = await page.$$eval('button, textarea, input:not([type=hidden])', els =>
