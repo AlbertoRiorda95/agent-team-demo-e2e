@@ -48,6 +48,7 @@ public final class StoreService implements AutoCloseable {
   private Heartbeat heartbeat;
   private TrajectoryConsumer consumer;
   private PostgresTrajectoryRepository repository;
+  private DatabaseProbe databaseProbe;
 
   /**
    * Creates the service; nothing is contacted before {@link #start()}.
@@ -111,6 +112,14 @@ public final class StoreService implements AutoCloseable {
         });
     log.info("consumer ready", Map.of("durable", Subjects.DURABLE));
     consumer.start();
+    databaseProbe =
+        new DatabaseProbe(
+            health,
+            () -> new ConfigPorts().testConnection(configs.inForce().credentials()),
+            log,
+            sleeper,
+            this::describe);
+    databaseProbe.start(); // a replica that met an outage reports ok again without a trajectory
   }
 
   /** {@code ok} when the database, NATS and the durable consumer are up. */
@@ -339,8 +348,8 @@ public final class StoreService implements AutoCloseable {
   }
 
   /**
-   * Stops the config subscription, the consumer (the message in progress finishes), the
-   * heartbeat, then NATS.
+   * Stops the config subscription, the consumer (the message in progress finishes), the database
+   * probe, the heartbeat, then NATS.
    */
   @Override
   public void close() {
@@ -349,6 +358,9 @@ public final class StoreService implements AutoCloseable {
     }
     if (consumer != null) {
       consumer.close();
+    }
+    if (databaseProbe != null) {
+      databaseProbe.close();
     }
     if (heartbeat != null) {
       heartbeat.close();

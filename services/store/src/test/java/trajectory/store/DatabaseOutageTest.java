@@ -116,9 +116,71 @@ class DatabaseOutageTest {
     }
   }
 
+  /**
+   * The replica that met the outage gets no trajectory after it (here the message is purged; on
+   * minikube another replica stored it): it reports {@code ok} again on its own once PostgreSQL is
+   * back.
+   */
+  @Test
+  void aDegradedStoreReportsOkAgainWithoutATrajectory() throws Exception {
+    int pgPort = freePort();
+    try (var postgres =
+            TestInfra.postgres()
+                .withCreateContainerCmdModifier(
+                    cmd ->
+                        cmd.getHostConfig()
+                            .withPortBindings(
+                                new PortBinding(
+                                    Ports.Binding.bindPort(pgPort), new ExposedPort(5432))));
+        var natsServer = TestInfra.nats()) {
+      postgres.start();
+      natsServer.start();
+      TestInfra.createStreams(natsServer);
+      ByteArrayOutputStream logs = new ByteArrayOutputStream();
+      Connection nats = Nats.connect(TestInfra.natsUrl(natsServer));
+      try (StoreService store =
+          new StoreService(
+              TestInfra.config(postgres, pgPort, TestInfra.natsUrl(natsServer)),
+              new JsonLog(new PrintStream(logs, true, StandardCharsets.UTF_8)),
+              Thread::sleep,
+              Duration.ofSeconds(1))) {
+        store.start();
+        var docker = DockerClientFactory.instance().client();
+        docker.stopContainerCmd(postgres.getContainerId()).withTimeout(10).exec();
+
+        Subscription status = nats.subscribe(Subjects.STATUS);
+        TrajectoryComputed t = Trajectories.valid(UUID.randomUUID().toString(), 10);
+        nats.jetStream()
+            .publish(
+                Subjects.TRAJECTORIES_COMPUTED,
+                t.toByteArray(),
+                PublishOptions.builder().messageId(t.getLaunchId()).build());
+        ServiceStatus degraded = awaitState(status, ServiceStatus.State.STATE_DEGRADED);
+        assertTrue(degraded.getDetail().contains("database unavailable"), degraded.getDetail());
+
+        // no redelivery can heal this replica: only its own probe can
+        nats.jetStreamManagement().purgeStream(Subjects.TRAJECTORIES_STREAM);
+        docker.startContainerCmd(postgres.getContainerId()).exec();
+
+        awaitState(status, ServiceStatus.State.STATE_OK, Duration.ofSeconds(60));
+        assertEquals(Health.OK, store.health());
+        String text = logs.toString(StandardCharsets.UTF_8);
+        assertTrue(text.contains("\"msg\":\"database available again\""), text);
+        assertTrue(!text.contains(postgres.getPassword()), "the password is not logged");
+      } finally {
+        nats.close();
+      }
+    }
+  }
+
   private static ServiceStatus awaitState(Subscription status, ServiceStatus.State state)
       throws Exception {
-    long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+    return awaitState(status, state, Duration.ofSeconds(30));
+  }
+
+  private static ServiceStatus awaitState(
+      Subscription status, ServiceStatus.State state, Duration timeout) throws Exception {
+    long deadline = System.nanoTime() + timeout.toNanos();
     while (System.nanoTime() < deadline) {
       Message m = status.nextMessage(Duration.ofSeconds(2));
       if (m != null) {
