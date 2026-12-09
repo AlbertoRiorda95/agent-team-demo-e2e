@@ -6,7 +6,7 @@ skill or a task for the `writer` role. The designer's specs are in
 
 ## Documents
 
-- [icd.md](icd.md): the interfaces between the system's parts and with the outside, for integrators.
+- [icd.md](icd.md): Interface Control Document (ICD); the interfaces between the system's parts and with the outside, for integrators.
 
 ## Wanted documents
 
