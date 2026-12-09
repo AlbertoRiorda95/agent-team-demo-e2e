@@ -8,8 +8,6 @@ skill or a task for the `writer` role. The designer's specs are in
 
 - [icd.md](icd.md): Interface Control Document (ICD); the interfaces between the system's parts and with the outside, for integrators.
 
-The API reference is not written here: the CI builds it from the code as the `reference-docs` artifact.
-
 ## Wanted documents
 
 - design-document.md
