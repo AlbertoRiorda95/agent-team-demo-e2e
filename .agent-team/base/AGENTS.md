@@ -115,6 +115,9 @@ token, a route or user flow, an environment variable or port, the
 deployment interface. When you make one, read and follow
 `docs/agents/alignment.md` before opening the MR. Never adapt other
 roles' code yourself.
+If your task is a follow-up action of an entry in `docs/alignment/`, tick its
+box in the entry in your MR; if yours was the last open box, set
+`status: resolved` and write the Resolution.
 
 <!-- agent-team:if team_tasks -->
 ## Team tasks

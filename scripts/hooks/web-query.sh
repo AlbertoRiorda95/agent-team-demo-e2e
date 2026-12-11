@@ -14,7 +14,9 @@
 # product names): one per line in docs/general/private-terms.txt, or the file
 # named by PRIVATE_TERMS_FILE.
 
+. "$(dirname "$0")/_note.sh"
 block() {
+  note "web query: would send $1 outside the project"
   {
     echo "Blocked: this query would send $1 outside the project."
     echo "Rewrite it about the technology, not the project (the anonymize-queries skill): keep public names, versions and the fixed part of the error; replace the rest with neutral placeholders; never copy the project's code."
@@ -44,6 +46,7 @@ if [ -n "$TRANSCRIPT" ] && [ -r "$TRANSCRIPT" ] \
   for f in .claude/skills .agents/skills; do
     [ -f "$ROOT/$f/anonymize-queries/SKILL.md" ] && SKILL="$f/anonymize-queries/SKILL.md" && break
   done
+  note "web query: the anonymize-queries skill was not read first"
   echo "Blocked: before the first query that leaves the project, read ${SKILL:-the anonymize-queries skill} and rewrite the query following it, then try again." >&2
   exit 2
 fi
