@@ -9,6 +9,8 @@ import SceneView from './components/SceneView.vue';
 import SummaryPanel from './components/SummaryPanel.vue';
 import TimelineBar from './components/TimelineBar.vue';
 import { shortId } from './viewer/format';
+import { useExportState } from './viewer/exportState';
+import type { ExportFormat } from './api/history';
 import { useHistoryState } from './viewer/historyState';
 import { useLiveState } from './viewer/liveState';
 import { usePlayback } from './viewer/usePlayback';
@@ -18,6 +20,13 @@ const live = useLiveState(() => mode.value === 'live');
 onBeforeUnmount(live.stop);
 
 const history = useHistoryState();
+const exporter = useExportState();
+watch(() => history.selectedId.value, () => exporter.reset());
+watch(mode, () => exporter.reset());
+function download(format: ExportFormat): void {
+  const t = trajectory.value;
+  if (t) void exporter.start(t.launchId, format);
+}
 const trajectory = computed(() => (mode.value === 'live' ? live.latest.value : history.trajectory.value));
 const samples = computed<readonly Sample[]>(() => trajectory.value?.samples ?? []);
 const pb = usePlayback(samples);
@@ -80,7 +89,7 @@ watch(mode, () => pb.rewind());
       role="status"
       aria-live="polite"
     >
-      {{ mode === 'history' && history.announcement.value ? history.announcement.value : live.announcement.value }}
+      {{ mode === 'history' && exporter.announcement.value ? exporter.announcement.value : mode === 'history' && history.announcement.value ? history.announcement.value : live.announcement.value }}
     </div>
     <div
       v-if="live.toast.value"
@@ -142,7 +151,14 @@ watch(mode, () => pb.rewind());
           :state="pb.state.value"
           :total="samples.length"
         />
-        <SummaryPanel :trajectory="trajectory" />
+        <SummaryPanel
+          :trajectory="trajectory"
+          :exportable="mode === 'history'"
+          :busy-csv="exporter.busy.csv.value"
+          :busy-json="exporter.busy.json.value"
+          :export-error="exporter.error.value"
+          @download="download"
+        />
         <HistoryList
           v-if="mode === 'history'"
           :rows="history.rows.value"
