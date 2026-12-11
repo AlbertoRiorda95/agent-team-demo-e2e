@@ -105,6 +105,8 @@ jobs:
       actions: read
       packages: read     # the team's packages on GitHub Packages (ci/registry.sh)
     env:
+      # The hooks note here which rule refused a call; the Usage step prints it.
+      AGENT_HOOK_LOG: /tmp/agent-hook-blocks.log
       # The model of each role, for the task and for every /agent request on it.
       MODEL: ${{ contains(fromJSON('["agent:designer","agent:frontend"]'), needs.route.outputs.label) && 'claude-sonnet-5-5' || 'claude-opus-5-5' }}
       # the build and test commands of the stack (AGENTS.md > Commands)

@@ -6,6 +6,7 @@
 # Options may come before the verb (kubectl -n prod apply, npm --registry x publish).
 
 command -v jq >/dev/null || { echo "Blocked: jq is not installed, so this hook cannot check the call. Install jq." >&2; exit 2; }   # never fail open
+. "$(dirname "$0")/_note.sh"
 INPUT=$(cat)
 CMD=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
 [ -z "$CMD" ] && exit 0
@@ -26,11 +27,13 @@ SECRETS="$H/(\.npmrc|\.pypirc|\.netrc|\.config/pip/pip\.conf|\.pip/pip\.conf|\.m
 |(^|$S|/)\.env(\.(local|production|development|staging|test)|\.[^[:space:]/]*\.local)?($|$S|[;&|)'\"])|(^|$S|/)secrets/"
 
 if echo "$CMD" | grep -qE "$FORBIDDEN"; then
+  note "$CMD: changes a real environment or publishes a package or a tag"
   echo "Blocked: this command changes a real environment or publishes a package or a tag." >&2
   echo "Write the configuration and propose it in an MR: the pipeline applies it after the merge." >&2
   exit 2
 fi
 if echo "$CMD" | grep -qE "$SECRETS"; then
+  note "$CMD: reads a credential file"
   echo "Blocked: this reads a credential file. If a package does not install, say that" >&2
   echo "./ci/registry.sh login is needed and stop (docs/agents/dependencies.md)." >&2
   exit 2

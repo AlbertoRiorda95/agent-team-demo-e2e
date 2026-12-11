@@ -17,9 +17,11 @@ case "$1:$AGENT:$TOOL" in
   pre:writer:Write|pre:writer:Edit)       S=writer-writes.sh ;;
   pre:security:Write|pre:security:Edit)   S=security-writes.sh ;;
   pre:security:Bash)                      S=security-scope.sh ;;
+  pre:frontend:Write|pre:frontend:Edit|pre:backend:Write|pre:backend:Edit) S=role-writes.sh ;;
+  pre:devops:Write|pre:devops:Edit|pre:designer:Write|pre:designer:Edit)   S=role-writes.sh ;;
   post:frontend:Write|post:frontend:Edit) S=lint-frontend.sh ;;
   post:team:Write|post:team:Edit)         S=lint-frontend.sh ;;   # team holds the frontend role too
   *) exit 0 ;;
 esac
 [ -x "$H/$S" ] || exit 0
-echo "$INPUT" | "$H/$S"
+echo "$INPUT" | "$H/$S" "$AGENT"

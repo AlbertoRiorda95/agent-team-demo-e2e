@@ -5,6 +5,7 @@
 # network only reaches local and staging.
 
 command -v jq >/dev/null || { echo "Blocked: jq is not installed, so this hook cannot check the call. Install jq." >&2; exit 2; }   # never fail open
+. "$(dirname "$0")/_note.sh"
 INPUT=$(cat)
 CMD=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
 [ -z "$CMD" ] && exit 0
@@ -26,6 +27,7 @@ if echo "$CMD" | grep -qE '(^|[;&|[:space:]])(curl|wget|http|https|xh|httpie|nuc
 fi
 for h in $HOSTS; do
   if ! echo "$ALLOWED" | grep -qxF "$h"; then
+    note "$CMD: $h is not in docs/roles/security-scope.txt"
     echo "Blocked: $h is not in docs/roles/security-scope.txt." >&2
     echo "Test only in-scope hosts (local or staging). Ask the user if another host is needed." >&2
     exit 2
@@ -34,6 +36,7 @@ done
 
 # no port scanners, brute-force tools or remote shells
 if echo "$CMD" | grep -qE '(^|[;&|[:space:]])(nmap|masscan|hydra|medusa|nc|ncat|socat|ssh|telnet)([[:space:]]|$)'; then
+  note "$CMD: scanner, brute-force tool or remote shell"
   echo "Blocked: use HTTP tooling against in-scope URLs; scanners, brute-force tools and remote shells are not allowed." >&2
   exit 2
 fi
