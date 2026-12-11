@@ -37,6 +37,6 @@
   "devDependencies": {
     "@bufbuild/protoc-gen-es": "2.17.0",
     "@types/node": "24.19.2",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }
