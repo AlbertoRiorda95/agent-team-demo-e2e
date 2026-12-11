@@ -140,6 +140,15 @@ jobs:
         env:
           REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
+      # The open follow-up actions of docs/alignment/ for this role: the issue does not name
+      # the entry, so the prompt lists them and the task that does one ticks its box.
+      - name: Open follow-up actions
+        if: needs.route.outputs.mode == 'task'
+        id: followups
+        env:
+          ROLE: ${{ needs.route.outputs.role }}
+        run: |
+          { echo 'text<<FOLLOW_UPS_END'; python3 scripts/alignment.py follow-ups "$ROLE"; echo FOLLOW_UPS_END; } >> "$GITHUB_OUTPUT"
       # The session runs as the role's agent (--agent): its tools, and the role's hooks
       # (scripts/hooks/role-hooks.sh), which apply only to a named agent.
       - if: needs.route.outputs.mode == 'task'
@@ -180,7 +189,10 @@ jobs:
             2. Implement on a new branch, staying within your role's boundaries.
             3. Run lint and tests; if they fail, fix them.
             4. Check whether main changed docs/api/ or docs/alignment/ since the
-               issue was opened; adapt or report it.
+               issue was opened; adapt or report it. If your task does one of the
+               open follow-up actions listed at the end of this prompt, tick its box
+               in the entry in the same branch; if it was the entry's last open
+               box, set `status: resolved` and write the Resolution.
             5. If your change is an alignment change (AGENTS.md > Alignment
                changes), add the entry under docs/alignment/ in the same branch.
             6. Push and open a pull request that closes the issue
@@ -200,6 +212,8 @@ jobs:
             could not continue (which role, which step, which error).
             Do not merge. Do not close the issue. Do not touch main.
             Do not start other agents: alignment tasks are created by the user.
+
+            ${{ steps.followups.outputs.text }}
           claude_args: >-
             --agent ${{ needs.route.outputs.role }}
             --model ${{ env.MODEL }}
@@ -415,7 +429,9 @@ jobs:
             2. Run lint and tests (dependencies are already installed); fix failures. A command
                your role is not allowed to run is refused: go on without it and say so.
             3. If your change is an alignment change (AGENTS.md > Alignment changes), add the
-               entry under docs/alignment/.
+               entry under docs/alignment/. If your task does one of the open follow-up
+               actions listed at the end, tick its box in the entry; if it was the entry's
+               last open box, set `status: resolved` and write the Resolution.
             4. You cannot push, open pull requests or comment: the workflow commits your
                change and opens the pull request, or adds it to your pull request. On a
                new pull request your final message becomes its description, with the
@@ -443,6 +459,9 @@ jobs:
               fi
               echo
               printf '%s\n' "${COMMENT#/agent}"
+            else
+              echo
+              python3 scripts/alignment.py follow-ups "$ROLE"
             fi
           } > "$RUNNER_TEMP/task.md"
       - name: Run the role agent

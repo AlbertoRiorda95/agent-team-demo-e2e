@@ -29,5 +29,8 @@ What happens next depends on where you run:
   that does an action ticks its box under "Follow-up actions" (`- [x]`) in the
   same MR; the one that ticks the last box sets `status: resolved` and writes
   the Resolution (one or two lines). When designer's review finds nothing for
-  anyone to adapt, designer resolves it. `scripts/dispatch.py` lists the
-  entries whose boxes are all ticked and that are still open.
+  anyone to adapt, designer resolves it. The task's issue rarely names the
+  entry (it is often written after the issue): the agent jobs put the role's
+  open follow-up actions in the prompt (`scripts/alignment.py follow-ups
+  <role>`). `scripts/dispatch.py` lists the entries whose boxes are all ticked
+  and that are still open.

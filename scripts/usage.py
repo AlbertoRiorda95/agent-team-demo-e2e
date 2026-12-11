@@ -276,13 +276,15 @@ def table(rows, title):
         out += ["", f"Permission denied ({len(refused)}): the agent tried these and was refused, "
                     "each one costing a turn. Allow them in `--allowedTools` if they are right.", ""]
         out += [f"- `{x}`" for x in refused]
-        out += ["", "A call a hook refused is listed again below with its rule. Any other is not in "
-                    "`--allowedTools` (`TOOLS` in the workflow) or is denied in `.claude/settings.json`."]
     log = os.environ.get("AGENT_HOOK_LOG")
     blocks = []
     if log and os.path.isfile(log):
         with open(log, encoding="utf-8", errors="replace") as f:
             blocks = [ln.rstrip("\n")[:300] for ln in f if ln.strip()]
+    if refused:
+        out += ["", ("A call a hook refused is listed again below with its rule. Any other is" if blocks else
+                     "No hook refused a call: each one above is") +
+                " not in `--allowedTools` (`TOOLS` in the workflow) or is denied in `.claude/settings.json`."]
     if blocks:
         out += ["", f"Refused by a hook ({len(blocks)}):", ""]
         out += [f"- {x}" for x in blocks]

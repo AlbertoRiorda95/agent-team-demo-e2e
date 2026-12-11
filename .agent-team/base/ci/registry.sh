@@ -37,6 +37,9 @@ ROOT=$PWD
 LOCAL_DIR=${LOCAL_REPOSITORY:-$HOME/.local/share/packages}   # npm and pypi: there is no local registry
 case "$LOCAL_DIR" in /*) ;; *) LOCAL_DIR=$ROOT/$LOCAL_DIR ;; esac
 ID=${REGISTRY_ID:-team}
+# temporary files (pypi's build venv and dist) live here and go away when the script ends
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
 # the package may live in a folder of the repository (a monorepo): everything below runs there
 [ -d "${PACKAGE_DIR:-.}" ] || { echo "registry: PACKAGE_DIR ${PACKAGE_DIR} is not a folder (ci/registry.env)" >&2; exit 1; }
 cd "${PACKAGE_DIR:-.}"
@@ -53,7 +56,7 @@ print(d["name"] + "/" + d["version"] + ("@%s/%s" % (d["user"], d["channel"]) if 
 if [ "$action" = local ]; then
   case "$kind" in
     npm)    mkdir -p "$LOCAL_DIR"; npm pack --pack-destination "$LOCAL_DIR" ;;
-    pypi)   venv=$(mktemp -d); python3 -m venv "$venv"; "$venv/bin/pip" install --quiet build
+    pypi)   venv=$TMP/venv; python3 -m venv "$venv"; "$venv/bin/pip" install --quiet build
             "$venv/bin/python" -m build --outdir "$LOCAL_DIR" ;;
     maven)  mvn_ install -DskipTests ;;
     gradle) gradle_ publishToMavenLocal ;;
@@ -101,10 +104,10 @@ s, rest = sys.argv[1].split("://", 1)
 print(f"{s}://{u.quote(os.environ['"'"'U'"'"'], safe="")}:{u.quote(os.environ['"'"'T'"'"'], safe="")}@{rest}")' "$REGISTRY_URL")
       python3 -m pip config --user set global.extra-index-url "$url" >/dev/null
     else
-      venv=$(mktemp -d)
+      venv=$TMP/venv
       python3 -m venv "$venv"
       "$venv/bin/pip" install --quiet build twine
-      out=$(mktemp -d)      # only this build: never old files left in dist/
+      out=$TMP/dist         # only this build: never old files left in dist/
       "$venv/bin/python" -m build --outdir "$out"
       TWINE_USERNAME=$USER_ TWINE_PASSWORD=$TOKEN \
         "$venv/bin/python" -m twine upload --repository-url "${REGISTRY_UPLOAD_URL:-$REGISTRY_URL}" "$out"/*
