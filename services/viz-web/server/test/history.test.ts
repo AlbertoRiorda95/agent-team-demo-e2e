@@ -209,6 +209,116 @@ describe('the history routes with a fake repository', () => {
     });
   });
 
+  describe('GET /api/launches/{id}/export (docs/design/trajectory-export.md)', () => {
+    const DISPOSITION = /^attachment; filename="trajectory-([0-9a-f-]{36})-(\d{8})\.(csv|json)"$/;
+
+    function exportPath(id: string, format?: string): string {
+      return `/api/launches/${id}/export${format === undefined ? '' : `?format=${format}`}`;
+    }
+
+    it('returns the /trajectory JSON, parameters before samples, as an attachment named after the UTC date', async () => {
+      await start();
+      const trajectory = stored(9, 5);
+      trajectory.acceptedAt = timestampFromDate(new Date('2026-12-02T00:30:00+01:00'));
+      history.store('', trajectory);
+
+      const response = await get(exportPath(trajectory.launchId.toUpperCase(), 'json'));
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toMatch(/^application\/json/);
+      expect(response.headers.get('content-disposition')).toBe(
+        `attachment; filename="trajectory-${trajectory.launchId}-20261201.json"`,
+      );
+      const text = await response.text();
+      const same = await (await get(`/api/launches/${trajectory.launchId}/trajectory`)).text();
+      expect(text).toBe(same);
+      const keys = Object.keys(JSON.parse(text) as object);
+      expect(keys.at(-1)).toBe('samples');
+      expect(keys.slice(0, 9)).toEqual([
+        'launch_id',
+        'accepted_at',
+        'computed_at',
+        'request',
+        'config',
+        'end_reason',
+        'flight_time_s',
+        'max_height_m',
+        'range_m',
+      ]);
+      expect(fromJson(TrajectoryComputedSchema, JSON.parse(text) as JsonValue)).toEqual(trajectory);
+    });
+
+    it('returns the CSV: parameter lines, header, every sample in seq order, CRLF, exact numbers', async () => {
+      await start();
+      const trajectory = stored(10, 4);
+      trajectory.samples[2]!.xM = 0.1 + 0.2;
+      trajectory.samples[3]!.vzMps = -0;
+      history.store('', trajectory);
+
+      const response = await get(exportPath(trajectory.launchId, 'csv'));
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+      const disposition = DISPOSITION.exec(response.headers.get('content-disposition') ?? '');
+      expect(disposition?.slice(1)).toEqual([trajectory.launchId, '20261101', 'csv']);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      expect(bytes[0]).toBe('#'.charCodeAt(0)); // no BOM
+      const text = new TextDecoder().decode(bytes);
+      expect(text.endsWith('\r\n')).toBe(true);
+      const lines = text.slice(0, -2).split('\r\n');
+      expect(lines).toHaveLength(20 + 1 + 4);
+      expect(lines[0]).toBe(`# launch_id=${trajectory.launchId}`);
+      expect(lines[1]).toBe('# accepted_at=2026-11-01T00:00:10.123456Z');
+      expect(lines[19]).toBe('# sample_count=4');
+      expect(lines[20]).toBe('seq,t_s,x_m,y_m,z_m,vx_mps,vy_mps,vz_mps,phase');
+      const rows = lines.slice(21).map((line) => line.split(','));
+      expect(rows.map((r) => Number(r[0]))).toEqual([0, 1, 2, 3]);
+      expect(rows.map((r) => r[8])).toEqual(['burn', 'ballistic', 'ballistic', 'ballistic']);
+      expect(Number(rows[2]![2])).toBe(0.1 + 0.2);
+      expect(Object.is(Number(rows[3]![7]), -0)).toBe(true);
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['xml', 'xml'],
+      ['empty', ''],
+      ['repeated', 'csv&format=json'],
+    ])('answers 400 when format is %s, without reading the database', async (_what, format) => {
+      await start();
+      history.store('', stored(1));
+      const body = await expectProblem(await get(exportPath(stored(1).launchId, format)), 400);
+      expect(body.detail).toMatch(/format/);
+      expect(history.prefixes).toEqual([]);
+    });
+
+    it('answers 400 when the id is not a UUID', async () => {
+      await start();
+      const body = await expectProblem(await get(exportPath('not-a-uuid', 'csv')), 400);
+      expect(body.detail).toMatch(/UUID/);
+      expect(history.prefixes).toEqual([]);
+    });
+
+    it('answers 404 for an unknown id, without Content-Disposition', async () => {
+      await start();
+      const response = await get(exportPath(trajectoryComputed(404).launchId, 'json'));
+      await expectProblem(response, 404);
+      expect(response.headers.get('content-disposition')).toBeNull();
+    });
+
+    it.each([true, false])('answers 503 when the database is unreachable (configured: %s)', async (configured) => {
+      await start(configured);
+      history.unavailable = true;
+      await expectProblem(await get(exportPath(trajectoryComputed(1).launchId, 'csv')), 503);
+    });
+
+    it('reads the tables of the prefix in force', async () => {
+      await start();
+      history.store('demo_', stored(2));
+      await expectProblem(await get(exportPath(stored(2).launchId, 'csv')), 404);
+      await bus.deliverConfigApplied(storeConfigApplied('demo_'));
+      expect((await get(exportPath(stored(2).launchId, 'csv'))).status).toBe(200);
+      expect(history.prefixes).toEqual(['', 'demo_']);
+    });
+  });
+
   describe('the table prefix from config.store.applied', () => {
     it('reads the empty prefix until a ConfigApplied arrives, then the new one without a restart', async () => {
       await start();

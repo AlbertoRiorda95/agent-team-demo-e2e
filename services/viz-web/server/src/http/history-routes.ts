@@ -1,5 +1,6 @@
 // The history routes (server/openapi.yaml, docs/design/viewer.md > Data and
-// API, History): `GET /api/launches` and `GET /api/launches/{id}/trajectory`.
+// API, History): `GET /api/launches` and `GET /api/launches/{id}/trajectory`;
+// the export `GET /api/launches/{id}/export` (docs/design/trajectory-export.md).
 // The query and the path are checked here, at the edge, before the use case
 // runs; every error is an `application/problem+json` (as in
 // docs/api/openapi.yaml).
@@ -20,6 +21,7 @@ import {
   parseLimit,
   type LaunchSummary,
 } from '../domain/history.ts';
+import { encodeCsv, exportFileName, parseExportFormat } from '../domain/trajectory-export.ts';
 
 const PROBLEM_JSON = 'application/problem+json';
 const JSON_OPTIONS = { useProtoFieldName: true, alwaysEmitImplicit: true } as const;
@@ -80,6 +82,25 @@ export function registerHistoryRoutes(app: FastifyInstance, history: BrowseHisto
       const trajectory = await history.getTrajectory(id);
       if (trajectory === undefined) {
         return problem(reply, 404, 'Launch not found', `No stored launch has the id ${id}.`);
+      }
+      // PERF: about 15 MB of JSON at the contract's cap of 100000 samples.
+      return reply.type('application/json').send(toJson(TrajectoryComputedSchema, trajectory, JSON_OPTIONS));
+    } catch (error) {
+      return fail(reply, error);
+    }
+  });
+
+  app.get('/api/launches/:id/export', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    try {
+      const format = parseExportFormat((request.query as Record<string, unknown>).format);
+      const trajectory = await history.getTrajectory(id);
+      if (trajectory === undefined) {
+        return problem(reply, 404, 'Launch not found', `No stored launch has the id ${id}.`);
+      }
+      reply.header('content-disposition', `attachment; filename="${exportFileName(trajectory, format)}"`);
+      if (format === 'csv') {
+        return reply.type('text/csv; charset=utf-8').send(encodeCsv(trajectory));
       }
       // PERF: about 15 MB of JSON at the contract's cap of 100000 samples.
       return reply.type('application/json').send(toJson(TrajectoryComputedSchema, trajectory, JSON_OPTIONS));
