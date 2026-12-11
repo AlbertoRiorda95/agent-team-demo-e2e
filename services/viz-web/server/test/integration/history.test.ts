@@ -197,6 +197,70 @@ describe('the history on a real PostgreSQL and NATS', () => {
     expect(decoded.samples.map((s) => s.seq)).toEqual([0, 1]);
   });
 
+  it('exports a stored trajectory as JSON and CSV with the viz_web user, round-tripping every value', async () => {
+    const expected = stored(43);
+    const json = await fetch(`${baseUrl}/api/launches/${expected.launchId}/export?format=json`);
+    expect(json.status).toBe(200);
+    expect(json.headers.get('content-disposition')).toBe(
+      `attachment; filename="trajectory-${expected.launchId}-20261101.json"`,
+    );
+    expect(fromJson(TrajectoryComputedSchema, (await json.json()) as JsonValue)).toEqual(expected);
+
+    const csv = await fetch(`${baseUrl}/api/launches/${expected.launchId}/export?format=csv`);
+    expect(csv.status).toBe(200);
+    expect(csv.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+    expect(csv.headers.get('content-disposition')).toBe(
+      `attachment; filename="trajectory-${expected.launchId}-20261101.csv"`,
+    );
+    const lines = (await csv.text()).slice(0, -2).split('\r\n');
+    const parameters = Object.fromEntries(
+      lines.slice(0, 20).map((line) => /^# ([a-z0-9_]+)=(.*)$/.exec(line)!.slice(1, 3)),
+    );
+    const r = expected.request!;
+    const c = expected.config!;
+    expect(parameters).toEqual({
+      launch_id: expected.launchId,
+      accepted_at: '2026-11-01T00:00:43.654321Z',
+      computed_at: '2026-11-01T00:00:43.987654Z',
+      mass_kg: String(r.massKg),
+      position_x_m: String(r.position!.xM),
+      position_y_m: String(r.position!.yM),
+      position_z_m: String(r.position!.zM),
+      azimuth_deg: String(r.azimuthDeg),
+      elevation_deg: String(r.elevationDeg),
+      force_n: String(r.forceN),
+      burn_duration_s: String(r.burnDurationS),
+      propagation_time_s: String(c.propagationTimeS),
+      sample_step_s: String(c.sampleStepS),
+      gravity_mps2: String(c.gravityMps2),
+      config_version: c.configVersion.toString(),
+      end_reason: 'END_REASON_GROUND',
+      flight_time_s: String(expected.flightTimeS),
+      max_height_m: String(expected.maxHeightM),
+      range_m: String(expected.rangeM),
+      sample_count: '2',
+    });
+    expect(lines[20]).toBe('seq,t_s,x_m,y_m,z_m,vx_mps,vy_mps,vz_mps,phase');
+    const rows = lines.slice(21).map((line) => line.split(','));
+    expect(rows.map((row) => [...row.slice(0, 8).map(Number), row[8]])).toEqual(
+      expected.samples.map((s) => [
+        s.seq,
+        s.tS,
+        s.xM,
+        s.yM,
+        s.zM,
+        s.vxMps,
+        s.vyMps,
+        s.vzMps,
+        s.phase === Sample_Phase.BURN ? 'burn' : 'ballistic',
+      ]),
+    );
+
+    const unknown = await fetch(`${baseUrl}/api/launches/${trajectoryComputed(9999).launchId}/export?format=csv`);
+    expect(unknown.status).toBe(404);
+    expect(unknown.headers.get('content-type')).toMatch(/^application\/problem\+json/);
+  });
+
   it('answers 404 for an unknown id and 400 for a bad cursor', async () => {
     const unknown = await fetch(`${baseUrl}/api/launches/${trajectoryComputed(9999).launchId}/trajectory`);
     expect(unknown.status).toBe(404);
@@ -263,6 +327,9 @@ describe('the history on a real PostgreSQL and NATS', () => {
     expect(await response.json()).toMatchObject({ type: 'about:blank', status: 503 });
     const trajectory = await fetch(`${baseUrl}/api/launches/${stored(1).launchId}/trajectory`);
     expect(trajectory.status).toBe(503);
+    const exported = await fetch(`${baseUrl}/api/launches/${stored(1).launchId}/export?format=csv`);
+    expect(exported.status).toBe(503);
+    expect(exported.headers.get('content-type')).toMatch(/^application\/problem\+json/);
     expect((await fetch(`${baseUrl}/healthz`)).status).toBe(200);
   }, 60_000);
 });

@@ -10,3 +10,4 @@
 - [Web server NATS silent](project_web-server-nats-silent.md) — unreachable NATS logs nothing; SIGTERM hangs while first connect pending (#185)
 - [JetStream dedup in tests](project_jetstream-dedup-tests.md) — dedup is per stream; core subs see dropped duplicates, assert on the stream (#209)
 - [Store JSON stdout](project_store-json-stdout.md) — JsonLogging routes JUL/prints to JSON; launcher 'Picked up' line needs devops (#210)
+- [viz-web server tests](project_viz-web-server-tests.md) — workspace @trajectory/viz-web-server; build proto lib before direct vitest; noUncheckedIndexedAccess
