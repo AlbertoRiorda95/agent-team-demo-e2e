@@ -12,6 +12,19 @@ describe('fileNameOf', () => {
     expect(fileNameOf(null)).toBeNull();
     expect(fileNameOf('attachment')).toBeNull();
   });
+  it('is null for a null header', () => {
+    expect(fileNameOf(null)).toBeNull();
+  });
+  it('is null for a header without filename="..."', () => {
+    expect(fileNameOf('attachment; size=3')).toBeNull();
+  });
+  it('strips the path separators', () => {
+    expect(fileNameOf('attachment; filename="../x/trajectory-abc.csv"')).toBe('trajectory-abc.csv');
+    expect(fileNameOf('attachment; filename="..\\x\\trajectory-abc.csv"')).toBe('trajectory-abc.csv');
+  });
+  it('is null for an empty filename=""', () => {
+    expect(fileNameOf('attachment; filename=""')).toBeNull();
+  });
 });
 
 describe('fetchExport', () => {
