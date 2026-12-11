@@ -25,3 +25,9 @@ What happens next depends on where you run:
 - **CI (GitHub Actions, GitLab CI, Multica):** agents never start other
   agents. The entry and the label are the signal: the user reviews them and
   creates the alignment tasks, designer first, then the affected roles.
+  An entry is closed by the task that does its last follow-up action: each role
+  that does an action ticks its box under "Follow-up actions" (`- [x]`) in the
+  same MR; the one that ticks the last box sets `status: resolved` and writes
+  the Resolution (one or two lines). When designer's review finds nothing for
+  anyone to adapt, designer resolves it. `scripts/dispatch.py` lists the
+  entries whose boxes are all ticked and that are still open.

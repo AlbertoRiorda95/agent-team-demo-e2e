@@ -45,6 +45,7 @@ Usage:
 """
 import argparse
 import hashlib
+import glob
 import os
 import re
 import subprocess
@@ -109,6 +110,27 @@ class SpecCheck:
         issue.title, issue.body = task["title"], task["body"].replace("{deps}", deps_txt)
         self.updates.append((issue, deps))
         return None
+
+
+def done_alignment(ref):
+    """The entries of docs/alignment/ still `status: open` whose follow-up actions are all ticked: nobody
+    closes them in CI (docs/agents/alignment.md), so the plan says which ones are ready to be."""
+    if ref is None:
+        names, read = sorted(glob.glob("docs/alignment/20*.md")), lambda n: open(n, encoding="utf-8").read()
+    else:
+        out = git("ls-tree", "--name-only", ref, "docs/alignment/") or ""
+        names = sorted(n for n in out.split() if re.search(r"/20[^/]*\.md$", n))
+        read = lambda n: git("show", f"{ref}:{n}") or ""  # noqa: E731
+    ready = []
+    for n in names:
+        text = read(n)
+        if not re.search(r"^status:\s*open\b", text, re.M):
+            continue
+        actions = re.search(r"^## Follow-up actions\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+        boxes = re.findall(r"^\s*- \[( |x|X)\]", actions.group(1), re.M) if actions else []
+        if boxes and all(b != " " for b in boxes):
+            ready.append(os.path.basename(n))
+    return ready
 
 
 def side_run(issue):
@@ -271,6 +293,11 @@ def main():
         lines.append(f"\nEvery sub-issue closed ({len(done_parents)}): "
                      f"{'closing' if a.apply else 'close'} the parent issue.")
         lines += [f"  {i.id}  {i.title}" for i in done_parents]
+    closable = done_alignment(now.ref)
+    if closable:
+        lines.append(f"\nAlignment entries with every follow-up action done ({len(closable)}): set "
+                     "`status: resolved` and write the Resolution.")
+        lines += [f"  docs/alignment/{n}" for n in closable]
     if now.updates:
         lines.append(f"\n{'Updating' if a.apply else 'Would update'} from the spec on {now.ref} ({len(now.updates)}):")
         lines += [f"  {i.id}  {i.title}" for i, _ in now.updates]
