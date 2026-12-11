@@ -108,6 +108,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/launches/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download one stored trajectory as CSV or JSON
+         * @description The stored launch `id` of the prefix in force, read as `GET /api/launches/{id}/trajectory` reads it (the same read-only query), as a file to save (docs/design/trajectory-export.md). `format=json`: the same body as `GET /api/launches/{id}/trajectory` (the parameters before `samples`, field-number order). `format=csv`: UTF-8 without BOM, CRLF line ends, `,` separator, `.` decimal separator, nothing quoted. First one comment line per launch parameter, `# <name>=<value>`, in this order: `launch_id`, `accepted_at`, `computed_at` (RFC 3339 UTC, as in the JSON), `mass_kg`, `position_x_m`, `position_y_m`, `position_z_m`, `azimuth_deg`, `elevation_deg`, `force_n`, `burn_duration_s`, `propagation_time_s`, `sample_step_s`, `gravity_mps2`, `config_version`, `end_reason` (`END_REASON_GROUND` | `END_REASON_TIME_LIMIT`), `flight_time_s`, `max_height_m`, `range_m`, `sample_count`. Then the header row `seq,t_s,x_m,y_m,z_m,vx_mps,vy_mps,vz_mps,phase` and one row per stored sample in `seq` order, `phase` as `burn` | `ballistic`. Numbers in the shortest form that reads back to the same double (JavaScript `String(number)`; negative zero as `-0`). Every stored sample is exported (about 12 MB of CSV, 15 MB of JSON at the contract's cap of 100000 samples).
+         */
+        get: operations["exportLaunchTrajectory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/accepted-launches": {
         parameters: {
             query?: never;
@@ -415,6 +435,82 @@ export interface operations {
                      *       "title": "Invalid request",
                      *       "status": 400,
                      *       "detail": "id must be a UUID"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No stored launch has this id (in the tables of the prefix in force). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Launch not found",
+                     *       "status": 404,
+                     *       "detail": "No stored launch has the id 6f1c2a52-8a43-4d61-9a0e-5b1d1b8f6c21."
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            503: components["responses"]["HistoryUnavailable"];
+        };
+    };
+    exportLaunchTrajectory: {
+        parameters: {
+            query: {
+                /** @description The file format. */
+                format: "csv" | "json";
+            };
+            header?: never;
+            path: {
+                /** @description The launch_id (a UUID, any case). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    /**
+                     * @description `attachment; filename="trajectory-<launch_id>-<YYYYMMDD>.<csv|json>"`: the launch_id lowercase, the date the UTC date of the stored `received_at` (`accepted_at` in the JSON).
+                     * @example attachment; filename="trajectory-6f1c2a52-8a43-4d61-9a0e-5b1d1b8f6c21-20261201.csv"
+                     */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * @example # launch_id=6f1c2a52-8a43-4d61-9a0e-5b1d1b8f6c21
+                     *     # accepted_at=2026-12-01T23:30:00Z
+                     *     ...
+                     *     seq,t_s,x_m,y_m,z_m,vx_mps,vy_mps,vz_mps,phase
+                     *     0,0,0,0,0,0,0,0,burn
+                     */
+                    "text/csv": string;
+                };
+            };
+            /** @description `id` is not a UUID, or `format` is missing, repeated or not `csv`/`json`. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Invalid request",
+                     *       "status": 400,
+                     *       "detail": "format must be csv or json"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["Problem"];

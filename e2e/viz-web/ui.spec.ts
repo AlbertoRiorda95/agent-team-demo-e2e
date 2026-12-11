@@ -362,3 +362,79 @@ test('interpolation: readout between samples, keyboard steps, speed control, lab
   await expect(page.getByText('sample #4 of 5')).toBeVisible({ timeout: 2000 }); // 4 s of trajectory in about 1 s at 4x
   await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
 });
+
+async function openLoaded(page: Page) {
+  await page.route('**/api/launches?*', route => route.fulfill({ json: { items: [summary(ID1, 3)], next_cursor: null } }));
+  await page.route('**/api/launches/*/trajectory', route => route.fulfill({ json: trajectory(ID1, 30) }));
+  await openHistory(page);
+  await page.locator('tbody tr').nth(0).click();
+  await expect(page.getByText('sample #0 of 30')).toBeVisible();
+}
+
+test('Export: hidden in Live and before a trajectory is loaded', async ({ page }) => {
+  await page.route('**/api/launches?*', route => route.fulfill({ json: { items: [summary(ID1, 3)], next_cursor: null } }));
+  await open(page);
+  await connect(page);
+  await send(page, trajectory(ID1, 30), ID1);
+  await expect(page.getByText('sample #0 of 30')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download CSV' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'History' }).click();
+  await expect(page.getByRole('button', { name: 'Download CSV' })).toHaveCount(0);
+});
+
+test('Export: CSV and JSON download under the Content-Disposition name, busy state', async ({ page }, info) => {
+  await openLoaded(page);
+  let release!: () => void;
+  const gate = new Promise<void>(r => (release = r));
+  await page.route('**/api/launches/*/export?*', async route => {
+    const format = new URL(route.request().url()).searchParams.get('format');
+    if (format === 'csv') await gate;
+    await route.fulfill({
+      status: 200,
+      contentType: format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json',
+      headers: { 'Content-Disposition': `attachment; filename="trajectory-${ID1}-20261128.${format}"` },
+      body: format === 'csv' ? '# launch_id=x\r\nseq,t_s\r\n' : '{}',
+    });
+  });
+  const csv = page.getByRole('button', { name: 'Download CSV' });
+  const json = page.getByRole('button', { name: 'Download JSON' });
+  const names: string[] = [];
+  page.on('download', d => names.push(d.suggestedFilename()));
+  await csv.focus();
+  await page.keyboard.press('Enter');
+  const busy = page.getByRole('button', { name: 'Preparing…' });
+  await expect(busy).toBeDisabled();
+  await expect(busy).toHaveAttribute('aria-busy', 'true');
+  await checks(page, 'export-busy', info);
+  // each button has its own busy state
+  await json.click();
+  await expect.poll(() => names).toEqual([`trajectory-${ID1}-20261128.json`]);
+  release();
+  await expect.poll(() => names).toEqual([`trajectory-${ID1}-20261128.json`, `trajectory-${ID1}-20261128.csv`]);
+  await expect(csv).toBeEnabled();
+  await expect(csv).toHaveAttribute('aria-busy', 'false');
+  await checks(page, 'export-default', info);
+});
+
+test('Export: error inline and in the live region, no file, retry', async ({ page }, info) => {
+  await openLoaded(page);
+  let fail = true;
+  await page.route('**/api/launches/*/export?*', route =>
+    fail
+      ? route.fulfill(problem(404, 'Launch not found'))
+      : route.fulfill({ headers: { 'Content-Disposition': `attachment; filename="trajectory-${ID1}-20261128.csv"` }, contentType: 'text/csv', body: 'a' }),
+  );
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  await page.getByRole('button', { name: 'Download CSV' }).click();
+  await expect(page.getByTestId('export-actions')).toContainText('Download failed: Launch not found');
+  await expect(page.getByRole('status')).toHaveText('Download failed: Launch not found');
+  await expect(page.getByRole('button', { name: 'Download CSV' })).toBeEnabled();
+  expect(downloads).toBe(0);
+  await checks(page, 'export-error', info);
+  fail = false;
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download CSV' }).click();
+  await dl;
+  await expect(page.getByTestId('export-actions')).not.toContainText('Download failed');
+});
