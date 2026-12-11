@@ -1,13 +1,14 @@
 openapi: 3.1.0
 info:
   title: viz-web server API
-  version: 0.3.0
+  version: 0.4.0
   description: >
     The API between the viz-web UI and its Node server
     (docs/design/viz-backend.md, docs/design/viewer.md): the health check, the
     in-memory record of the launches accepted on NATS (`launches.accepted`),
     the live stream of the computed trajectories (SSE), the stored history
-    (read only, PostgreSQL) and the built UI at `/`, all from one origin (no
+    (read only, PostgreSQL) and its export as CSV or JSON
+    (docs/design/trajectory-export.md) and the built UI at `/`, all from one origin (no
     CORS). Errors of the history routes are `application/problem+json`
     (RFC 9457, as in docs/api/openapi.yaml).
 servers:
@@ -205,6 +206,93 @@ paths:
                 title: Invalid request
                 status: 400
                 detail: id must be a UUID
+        '404':
+          description: No stored launch has this id (in the tables of the prefix in force).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Launch not found
+                status: 404
+                detail: No stored launch has the id 6f1c2a52-8a43-4d61-9a0e-5b1d1b8f6c21.
+        '503':
+          $ref: '#/components/responses/HistoryUnavailable'
+  /api/launches/{id}/export:
+    get:
+      operationId: exportLaunchTrajectory
+      summary: Download one stored trajectory as CSV or JSON
+      description: >
+        The stored launch `id` of the prefix in force, read as
+        `GET /api/launches/{id}/trajectory` reads it (the same read-only
+        query), as a file to save (docs/design/trajectory-export.md).
+        `format=json`: the same body as `GET /api/launches/{id}/trajectory`
+        (the parameters before `samples`, field-number order).
+        `format=csv`: UTF-8 without BOM, CRLF line ends, `,` separator, `.`
+        decimal separator, nothing quoted. First one comment line per launch
+        parameter, `# <name>=<value>`, in this order: `launch_id`,
+        `accepted_at`, `computed_at` (RFC 3339 UTC, as in the JSON),
+        `mass_kg`, `position_x_m`, `position_y_m`, `position_z_m`,
+        `azimuth_deg`, `elevation_deg`, `force_n`, `burn_duration_s`,
+        `propagation_time_s`, `sample_step_s`, `gravity_mps2`,
+        `config_version`, `end_reason` (`END_REASON_GROUND` |
+        `END_REASON_TIME_LIMIT`), `flight_time_s`, `max_height_m`, `range_m`,
+        `sample_count`. Then the header row
+        `seq,t_s,x_m,y_m,z_m,vx_mps,vy_mps,vz_mps,phase` and one row per
+        stored sample in `seq` order, `phase` as `burn` | `ballistic`.
+        Numbers in the shortest form that reads back to the same double
+        (JavaScript `String(number)`; negative zero as `-0`). Every stored
+        sample is exported (about 12 MB of CSV, 15 MB of JSON at the
+        contract's cap of 100000 samples).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The launch_id (a UUID, any case).
+          schema:
+            type: string
+            format: uuid
+        - name: format
+          in: query
+          required: true
+          description: The file format.
+          schema:
+            type: string
+            enum: [csv, json]
+      responses:
+        '200':
+          description: The file.
+          headers:
+            Content-Disposition:
+              description: >
+                `attachment; filename="trajectory-<launch_id>-<YYYYMMDD>.<csv|json>"`:
+                the launch_id lowercase, the date the UTC date of the stored
+                `received_at` (`accepted_at` in the JSON).
+              schema:
+                type: string
+              example: attachment; filename="trajectory-6f1c2a52-8a43-4d61-9a0e-5b1d1b8f6c21-20261201.csv"
+          content:
+            application/json:
+              schema:
+                type: object
+                description: A `trajectory.v1.TrajectoryComputed` in proto3 JSON, as `GET /api/launches/{id}/trajectory`.
+                additionalProperties: true
+            text/csv:
+              schema:
+                type: string
+              example: "# launch_id=6f1c2a52-8a43-4d61-9a0e-5b1d1b8f6c21\r\n# accepted_at=2026-12-01T23:30:00Z\r\n...\r\nseq,t_s,x_m,y_m,z_m,vx_mps,vy_mps,vz_mps,phase\r\n0,0,0,0,0,0,0,0,burn\r\n"
+        '400':
+          description: '`id` is not a UUID, or `format` is missing, repeated or not `csv`/`json`.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Invalid request
+                status: 400
+                detail: format must be csv or json
         '404':
           description: No stored launch has this id (in the tables of the prefix in force).
           content:
