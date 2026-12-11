@@ -16,6 +16,7 @@ the feature issue ("docs/design/x.md#feature") and the tasks its sub-issues.
 import glob
 import hashlib
 import os
+import pathlib
 import re
 
 from . import core
@@ -93,7 +94,7 @@ def row_of(issue):
 
 def load_spec(path, text=None):
     """The spec if it is ready, else None. text: its content read elsewhere (another Git ref)."""
-    text = open(path, encoding="utf-8").read() if text is None else text
+    text = pathlib.Path(path).read_text(encoding="utf-8") if text is None else text
     meta = front(text)
     if meta.get("ready") != "yes":
         return None
@@ -112,7 +113,7 @@ def load_roadmap():
     if not os.path.exists(path):
         return []
     out = []
-    for r in table(md_section(open(path, encoding="utf-8").read(), "Roadmap")):
+    for r in table(md_section(pathlib.Path(path).read_text(encoding="utf-8"), "Roadmap")):
         if len(r) >= 2 and r[0] not in ("", "..."):
             out.append((r[0], [(feature_name(f), f) for f in items(r[1]) if f != "..."]))
     return out

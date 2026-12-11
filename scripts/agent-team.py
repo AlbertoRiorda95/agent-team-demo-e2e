@@ -21,6 +21,7 @@ import argparse
 import hashlib
 import json
 import os
+import pathlib
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -36,7 +37,7 @@ def sha(path):
 
 def manifest():
     p = os.path.join(STATE, "manifest.json")
-    return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
+    return json.loads(pathlib.Path(p).read_text(encoding="utf-8")) if os.path.exists(p) else None
 
 
 def plan(cfg):
@@ -56,7 +57,7 @@ def plan(cfg):
                 keep_changed.append(rel)
             continue
         if profile.is_text(rel):
-            text = open(rel, encoding="utf-8").read()
+            text = pathlib.Path(rel).read_text(encoding="utf-8")
             new = profile.render_text(rel, text, active, lead, comps)
             if new != text:
                 rerender.append((rel, new))
@@ -110,11 +111,11 @@ def cmd_prune(cfg, dry, yes):
                 os.remove(base)
                 prune_dirs(base)
     for rel, new in rerender:
-        open(rel, "w", encoding="utf-8").write(new)
+        pathlib.Path(rel).write_text(encoding="utf-8", data=new)
         base = os.path.join(STATE, "base", rel)
         if m is not None and os.path.exists(base):
-            text = open(base, encoding="utf-8").read()
-            open(base, "w", encoding="utf-8").write(profile.render_text(rel, text, active, lead, comps))
+            text = pathlib.Path(base).read_text(encoding="utf-8")
+            pathlib.Path(base).write_text(encoding="utf-8", data=profile.render_text(rel, text, active, lead, comps))
             m["files"][rel] = sha(base)
     if m is not None:
         with open(os.path.join(STATE, "manifest.json"), "w", encoding="utf-8") as f:

@@ -28,6 +28,7 @@ proposal posted by a bot or by you counts, never one pasted by someone else.
 """
 import json
 import os
+import pathlib
 import re
 import sys
 
@@ -37,7 +38,7 @@ from agentteam import config, core, plans, specs  # noqa: E402
 
 def load(path, issue_number=None):
     try:
-        plan = json.load(open(path, encoding="utf-8"))
+        plan = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         print(f"Cannot read {path}: {e}", file=sys.stderr)
         return None
