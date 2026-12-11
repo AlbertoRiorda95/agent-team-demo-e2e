@@ -145,7 +145,7 @@ Contract changes, `services/viz-web/server/openapi.yaml` (backend), version 0.4.
 ## Task breakdown
 | # | Role | Task | Depends on | Issue |
 |---|---|---|---|---|
-| 1 | backend | [viz-web] Server `GET /api/launches/{id}/export?format=csv\|json` reusing the history use case (no new SQL): CSV encoder with the `#` parameter lines, JSON as the trajectory route, `Content-Disposition` with `trajectory-<launch_id>-<YYYYMMDD>` (UTC), problem errors, `server/openapi.yaml` 0.4.0, Vitest with a fake repository, integration on PostgreSQL with the `viz_web` user | — | - |
+| 1 | backend | [viz-web] Server `GET /api/launches/{id}/export` (`format=csv` or `format=json`) reusing the history use case (no new SQL): CSV encoder with the `#` parameter lines, JSON as the trajectory route, `Content-Disposition` with `trajectory-<launch_id>-<YYYYMMDD>` (UTC), problem errors, `server/openapi.yaml` 0.4.0, Vitest with a fake repository, integration on PostgreSQL with the `viz_web` user | — | - |
 | 2 | frontend | [viz-web] Export actions in the History Summary: "Download CSV" / "Download JSON", fetch + Blob download named from `Content-Disposition`, "Preparing…" busy and error states with the live region, types with `openapi-typescript`, Vitest and Playwright + axe with mocks | 1 | - |
 | 3 | team | [viz-web] Viewer chapter of the verification document: the export check (CSV and JSON of a stored launch) and its traceability row | 1, 2 | - |
 
