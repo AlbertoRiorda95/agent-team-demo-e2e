@@ -78,3 +78,42 @@ export async function fetchTrajectory(id: string, f: Fetch = u => fetch(u)): Pro
   if (!res.ok) throw await failure(res);
   return fromJson(TrajectoryComputedSchema, (await res.json()) as never);
 }
+
+export type ExportFormat = 'csv' | 'json';
+
+/** The file name of a `Content-Disposition: attachment; filename="..."` header, or null. */
+export function fileNameOf(header: string | null): string | null {
+  const m = header ? /filename="([^"]+)"/.exec(header) : null;
+  const name = m?.[1]?.split(/[\\/]/).at(-1);
+  return name || null;
+}
+
+export interface ExportFile {
+  blob: Blob;
+  fileName: string;
+}
+
+/** GET /api/launches/{id}/export: the Blob and the file name of the response. */
+export async function fetchExport(id: string, format: ExportFormat, f: Fetch = u => fetch(u)): Promise<ExportFile> {
+  let res: Response;
+  try {
+    res = await f(`/api/launches/${encodeURIComponent(id)}/export?format=${format}`);
+  } catch {
+    throw new HistoryError('The history cannot be reached', 0);
+  }
+  if (!res.ok) throw await failure(res);
+  const fileName = fileNameOf(res.headers.get('Content-Disposition')) ?? `trajectory-${id}.${format}`;
+  return { blob: await res.blob(), fileName };
+}
+
+/** Saves a Blob under a file name with an `<a download>`. */
+export function saveBlob(file: ExportFile): void {
+  const url = URL.createObjectURL(file.blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}

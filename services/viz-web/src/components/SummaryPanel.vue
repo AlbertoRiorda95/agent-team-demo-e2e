@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { TrajectoryComputed } from '@albertoriorda95/trajectory-proto';
+import type { ExportFormat } from '../api/history';
+import ExportActions from './ExportActions.vue';
 import { endReasonLabel, num, shortId, timeOf } from '../viewer/format';
 
-const props = defineProps<{ trajectory: TrajectoryComputed | null }>();
+const props = withDefaults(
+  defineProps<{ trajectory: TrajectoryComputed | null; exportable?: boolean; busyCsv?: boolean; busyJson?: boolean; exportError?: string }>(),
+  { exportable: false, busyCsv: false, busyJson: false, exportError: '' },
+);
+defineEmits<{ download: [format: ExportFormat] }>();
 const dash = '—';
 const rows = computed<Array<[string, string]>>(() => {
   const t = props.trajectory;
@@ -50,6 +56,13 @@ const rows = computed<Array<[string, string]>>(() => {
         <dd>{{ v }}</dd>
       </template>
     </dl>
+    <ExportActions
+      v-if="exportable && trajectory"
+      :busy-csv="busyCsv"
+      :busy-json="busyJson"
+      :error="exportError"
+      @download="$emit('download', $event)"
+    />
   </section>
 </template>
 
