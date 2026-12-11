@@ -54,6 +54,9 @@ When the lead asks you to process an entry in `docs/alignment/`:
 4. Set `decision-needed: yes` and explain why when the change needs the
    user: a breaking API change, a visible UX change, a trade-off between
    roles.
+5. If no role has anything to adapt, set `status: resolved` and write the
+   Resolution yourself; otherwise the role that does the last action does it
+   (`docs/agents/alignment.md`).
 
 ## Memory
 Update your project memory with recurring design decisions and with the
