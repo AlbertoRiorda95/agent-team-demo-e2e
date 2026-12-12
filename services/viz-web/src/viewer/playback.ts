@@ -40,3 +40,29 @@ export function pageRange(total: number, page: number, pageSize: number): { star
   const p = Math.min(Math.max(0, page), pages - 1);
   return { start: p * pageSize, end: Math.min(total, (p + 1) * pageSize), pages };
 }
+
+/** Time of the last sample (0 when there is none). */
+export const lastTime = (samples: readonly Sample[]): number => samples[samples.length - 1]?.tS ?? 0;
+
+/** The shared clock of a comparison runs to the longer flight. */
+export const sharedTLast = (a: readonly Sample[], b: readonly Sample[]): number => Math.max(lastTime(a), lastTime(b));
+
+/** End of the burn: the first non-burn sample's time, or `tLast` when the flight is all burn. */
+export function burnEndOf(samples: readonly Sample[], burnPhase: number, tLast: number): number {
+  const first = samples.find(s => s.phase !== burnPhase);
+  return first ? first.tS : tLast;
+}
+
+/**
+ * Step on the shared clock: the nearest sample time of either trajectory after t
+ * (delta > 0) or before t (delta < 0); t itself when there is none.
+ */
+export function stepTimeBoth(a: readonly Sample[], b: readonly Sample[], t: number, delta: number): number {
+  const times = [stepTime(a, t, delta), b.length > 0 ? stepTime(b, t, delta) : null].filter((x): x is number => x !== null);
+  if (delta > 0) {
+    const next = times.filter(x => x > t);
+    return next.length ? Math.min(...next) : t;
+  }
+  const prev = times.filter(x => x < t);
+  return prev.length ? Math.max(...prev) : Math.min(t, ...times);
+}
