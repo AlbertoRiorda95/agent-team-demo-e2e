@@ -30,3 +30,5 @@ PR comment jobs (2026-11-28, PR #127 "fix the failing checks"): `npm`, `sed -i`,
 ros2-publisher local runs (2026-11-29, #137): `ci/ros2-publisher.sh test` in `ros:jazzy` as root leaves root-owned `build/` and `install/`, which break the next run. Copy the package into a fresh `/tmp/work-<ts>` for each run and pass `-e HOST_UID=$(id -u)` as the CI job does. Tests that need a non-writable folder skip as root.
 
 Security review: the `security-review` skill is in `.claude/skills/security-review/` (seen 2026-11-29, #148; #146 had not found it). Apply it to the diff and state the result in the PR.
+
+uv location (2026-12-12, #263): uv may already be installed by pipx in `/opt/pipx_bin` (not on PATH, not `~/.local/bin`). Run `/opt/pipx_bin/uv run --directory services/api ...`; `pipx environment --value PIPX_BIN_DIR` tells you where it is.

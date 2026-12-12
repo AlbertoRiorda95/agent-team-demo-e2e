@@ -46,8 +46,8 @@ def build_app(settings: Settings, *, instance: str | None = None) -> FastAPI:
 
 
 def main() -> None:
-    configure_logging()
     settings = load_settings()
+    configure_logging(settings.log_level)
     uvicorn.run(
         build_app(settings),
         host=settings.host,

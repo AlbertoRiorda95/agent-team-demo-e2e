@@ -15,6 +15,7 @@ Ingestion REST API (FastAPI, Python 3.12, uv). Contract: `docs/api/openapi.yaml`
 | `NATS_URL` | none | NATS server; without it the api runs and stays `degraded` |
 | `API_HOST` | `127.0.0.1` | bind address (`0.0.0.0` in a container) |
 | `API_PORT` | `8000` | HTTP port |
+| `API_LOG_LEVEL` | `INFO` | log level: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL` (any case); another value stops the api at start |
 | `LAUNCH_WINDOW_S` | `300` | the global launch window in seconds; for tests only |
 
 ## Behavior
