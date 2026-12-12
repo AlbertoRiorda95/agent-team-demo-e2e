@@ -47,6 +47,7 @@ import argparse
 import hashlib
 import glob
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -116,7 +117,7 @@ def done_alignment(ref):
     """The entries of docs/alignment/ still `status: open` whose follow-up actions are all ticked: nobody
     closes them in CI (docs/agents/alignment.md), so the plan says which ones are ready to be."""
     if ref is None:
-        names, read = sorted(glob.glob("docs/alignment/20*.md")), lambda n: open(n, encoding="utf-8").read()
+        names, read = sorted(glob.glob("docs/alignment/20*.md")), lambda n: pathlib.Path(n).read_text(encoding="utf-8")
     else:
         out = git("ls-tree", "--name-only", ref, "docs/alignment/") or ""
         names = sorted(n for n in out.split() if re.search(r"/20[^/]*\.md$", n))

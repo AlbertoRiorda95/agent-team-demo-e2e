@@ -28,6 +28,7 @@ import ast
 import fnmatch
 import json
 import os
+import pathlib
 import re
 
 COMPONENTS = os.path.join("scripts", "agentteam", "components.json")
@@ -139,7 +140,7 @@ class Components:
         p = os.path.join(root, COMPONENTS)
         if not os.path.exists(p):
             return cls({})
-        return cls(json.load(open(p, encoding="utf-8")))
+        return cls(json.loads(pathlib.Path(p).read_text(encoding="utf-8")))
 
     def rule(self, rel):
         for pattern, expr in self.files:
@@ -228,8 +229,8 @@ def render_tree(src, dst, cfg):
         s, d = os.path.join(src, rel), os.path.join(dst, rel)
         os.makedirs(os.path.dirname(d), exist_ok=True)
         if is_text(s):
-            text = open(s, encoding="utf-8").read()
-            open(d, "w", encoding="utf-8").write(render_text(rel, text, active, lead, comps))
+            text = pathlib.Path(s).read_text(encoding="utf-8")
+            pathlib.Path(d).write_text(encoding="utf-8", data=render_text(rel, text, active, lead, comps))
             shutil.copymode(s, d)
         else:
             shutil.copy2(s, d)
