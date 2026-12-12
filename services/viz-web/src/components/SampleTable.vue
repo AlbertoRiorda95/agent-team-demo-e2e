@@ -29,6 +29,7 @@ const go = (d: number) => (page.value = Math.min(range.value.pages - 1, Math.max
     <h2 id="samples-h">
       Samples
     </h2>
+    <slot name="toggle" />
     <p
       v-if="samples.length === 0"
       class="empty"

@@ -1,17 +1,26 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue';
 import type { Sample } from '@albertoriorda95/trajectory-proto';
 import { interpolateAt } from './interpolate';
-import { advance, stepTime } from './playback';
+import { advance, sharedTLast, stepTimeBoth } from './playback';
 
-/** Playback of a sample list: t, speed, play/pause/rewind/seek, the interpolated state. */
-export function usePlayback(samples: Ref<readonly Sample[]>) {
+const NONE: readonly Sample[] = [];
+
+/**
+ * Playback of a sample list: t, speed, play/pause/rewind/seek, the interpolated state.
+ * With `other` (the compared trajectory B) there is one clock for both: it runs to
+ * the longer flight and the shorter one holds its last sample.
+ */
+export function usePlayback(samples: Ref<readonly Sample[]>, other?: Ref<readonly Sample[]>) {
+  const second = computed(() => other?.value ?? NONE);
   const t = ref(0);
   const playing = ref(false);
-  const tLast = computed(() => samples.value[samples.value.length - 1]?.tS ?? 0);
+  const tLast = computed(() => sharedTLast(samples.value, second.value));
   const speed = ref(1);
   const state = computed(() => interpolateAt(samples.value, t.value));
+  const stateB = computed(() => interpolateAt(second.value, t.value));
   const index = computed(() => state.value?.index ?? 0);
-  const canPlay = computed(() => samples.value.length > 1);
+  const indexB = computed(() => stateB.value?.index ?? 0);
+  const canPlay = computed(() => samples.value.length > 1 || second.value.length > 1);
   let raf = 0;
   let last = 0;
 
@@ -41,15 +50,15 @@ export function usePlayback(samples: Ref<readonly Sample[]>) {
   }
   const stepSeconds = (d: number): void => seek(t.value + d);
   const rewind = (): void => seek(0);
-  const step = (d: number): void => seek(stepTime(samples.value, t.value, d));
+  const step = (d: number): void => seek(stepTimeBoth(samples.value, second.value, t.value, d));
   const edge = (end: boolean): void => seek(end ? tLast.value : 0);
 
-  // a new trajectory is shown paused at t = 0
-  watch(samples, () => {
+  // a new trajectory is shown paused at t = 0; ending the comparison keeps t (clamped)
+  watch([samples, second], ([s, o], [ps, po]) => {
     pause();
-    t.value = 0;
+    t.value = s === ps && o.length === 0 && po.length > 0 ? Math.min(t.value, tLast.value) : 0;
   });
   onBeforeUnmount(pause);
 
-  return { t, tLast, index, state, speed, playing, canPlay, play, pause, seek, rewind, step, stepSeconds, edge };
+  return { t, tLast, index, indexB, state, stateB, speed, playing, canPlay, play, pause, seek, rewind, step, stepSeconds, edge };
 }

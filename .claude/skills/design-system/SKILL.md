@@ -23,6 +23,7 @@ tokens at start-up (`getComputedStyle`), never its own hex values.
 | `--color-fg`, `--color-fg-muted` | text, secondary text |
 | `--color-accent` | cyan: primary actions, links, focus, the ballistic segment |
 | `--color-burn` | amber: the burn phase (segment, timeline range, legend) |
+| `--color-compare` | magenta: the second (B) trajectory when comparing in History, its readout header, row marker and burn band (always with the text "B") |
 | `--color-danger`, `--color-warning`, `--color-ok` | error, degraded, ok states (always with a label or icon, never color alone) |
 | `--space-1` ... `--space-6` | spacing, scale 4/8/12/16/24/32 px |
 | `--font-body` | Inter, for UI text |

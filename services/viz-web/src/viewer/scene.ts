@@ -4,8 +4,9 @@ import type { PlaybackState } from './interpolate';
 import { Sample_Phase, type Sample } from '@albertoriorda95/trajectory-proto';
 
 export interface SceneApi {
-  setTrajectory(samples: readonly Sample[]): void;
-  setState(s: PlaybackState): void;
+  /** A, and B when comparing (a second trajectory in its own hue). */
+  setTrajectory(samples: readonly Sample[], other?: readonly Sample[]): void;
+  setState(s: PlaybackState, other?: PlaybackState): void;
   resetView(): void;
   resize(): void;
   dispose(): void;
@@ -32,6 +33,16 @@ function label(text: string, color: string): THREE.Sprite {
   return sprite;
 }
 
+/** What the scene keeps of one drawn trajectory (A or B). */
+interface Track {
+  points: Float32Array;
+  trail: THREE.Line | null;
+  trailBuf: Float32Array;
+  lastSlot: number;
+  marker: THREE.Mesh;
+  tag: THREE.Sprite;
+}
+
 /** Throws when WebGL is unavailable: the caller shows the error state. */
 export function createScene(host: HTMLElement): SceneApi {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -47,16 +58,24 @@ export function createScene(host: HTMLElement): SceneApi {
   const dynamic = new THREE.Group();
   scene.add(dynamic);
 
-  const accent = new THREE.Color(css('--color-accent'));
+  const accentHex = css('--color-accent');
+  const compareHex = css('--color-compare');
+  const accent = new THREE.Color(accentHex);
+  const compare = new THREE.Color(compareHex);
   const burn = new THREE.Color(css('--color-burn'));
   const fg = css('--color-fg-muted');
-  const marker = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(css('--color-fg')) }));
-  scene.add(marker);
+  const fgColor = new THREE.Color(css('--color-fg'));
 
-  let points: Float32Array = new Float32Array(0);
-  let trail: THREE.Line | null = null;
-  let trailBuf: Float32Array = new Float32Array(0);
-  let lastSlot = -1;
+  function makeTrack(name: string, hex: string): Track {
+    const marker = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: fgColor }));
+    const tag = label(name, hex);
+    marker.visible = false;
+    tag.visible = false;
+    scene.add(marker, tag);
+    return { points: new Float32Array(0), trail: null, trailBuf: new Float32Array(0), lastSlot: -1, marker, tag };
+  }
+  const tracks = [makeTrack('A', accentHex), makeTrack('B', compareHex)] as const;
+  let comparing = false;
   let center = new THREE.Vector3();
   let radius = 1;
   let disposed = false;
@@ -71,13 +90,21 @@ export function createScene(host: HTMLElement): SceneApi {
       dynamic.remove(o);
       (o as THREE.Mesh).geometry?.dispose();
     }
-    trail = null;
+    for (const k of tracks) {
+      k.trail = null;
+      k.points = new Float32Array(0);
+      k.marker.visible = false;
+      k.tag.visible = false;
+    }
   }
 
-  function line(arr: Float32Array, color: THREE.Color): THREE.Line {
+  function line(arr: Float32Array, color: THREE.Color, dashed = false): THREE.Line {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
-    return new THREE.Line(g, new THREE.LineBasicMaterial({ color }));
+    if (!dashed) return new THREE.Line(g, new THREE.LineBasicMaterial({ color }));
+    const l = new THREE.Line(g, new THREE.LineDashedMaterial({ color, dashSize: radius / 60, gapSize: radius / 120 }));
+    l.computeLineDistances();
+    return l;
   }
 
   function fit(): void {
@@ -92,32 +119,70 @@ export function createScene(host: HTMLElement): SceneApi {
     render();
   }
 
+  function drawTrack(k: Track, samples: readonly Sample[], hue: THREE.Color): void {
+    const n = samples.length;
+    k.points = new Float32Array(n * 3);
+    samples.forEach((s, i) => k.points.set(toScene(s), i * 3));
+    // burn part, then ballistic part (one sample overlaps so there is no gap);
+    // comparing: one hue per trajectory, the burn part dashed
+    let firstBallistic = samples.findIndex(s => s.phase !== Sample_Phase.BURN);
+    if (firstBallistic < 0) firstBallistic = n;
+    const burnEnd = Math.min(n, firstBallistic + 1);
+    if (burnEnd > 1) dynamic.add(line(k.points.slice(0, burnEnd * 3), comparing ? hue : burn, comparing));
+    if (n - firstBallistic > 0 && n > 1) dynamic.add(line(k.points.slice(Math.max(0, firstBallistic - 1) * 3), hue));
+
+    const t = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: fgColor }));
+    // one extra slot at the end of the buffer holds the interpolated point
+    k.lastSlot = -1;
+    k.trailBuf = new Float32Array((n + 1) * 3);
+    k.trailBuf.set(k.points);
+    t.geometry.setAttribute('position', new THREE.BufferAttribute(k.trailBuf, 3));
+    t.geometry.setDrawRange(0, 1);
+    k.trail = t;
+    dynamic.add(t);
+    (k.marker.material as THREE.MeshBasicMaterial).color.copy(comparing ? hue : fgColor);
+    k.marker.scale.setScalar(radius / 60);
+    k.marker.visible = true;
+    k.tag.visible = comparing;
+    k.tag.scale.set(2, 1, 1).multiplyScalar(radius / 12);
+  }
+
+  function setOne(k: Track, st: PlaybackState): void {
+    const n = k.points.length / 3;
+    if (n === 0) return;
+    const [x, y, z] = [st.x, st.z, -st.y];
+    k.marker.position.set(x, y, z);
+    k.tag.position.set(x, y + radius / 14, z);
+    // the trail: samples 0..index, then the interpolated point (the slot after them)
+    const i = Math.min(st.index, n - 1);
+    const attr = k.trail?.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (attr) {
+      // restore the slot the previous state overwrote, then write the current one
+      if (k.lastSlot >= 0 && k.lastSlot < n) k.trailBuf.set(k.points.subarray(k.lastSlot * 3, k.lastSlot * 3 + 3), k.lastSlot * 3);
+      k.trailBuf.set([x, y, z], (i + 1) * 3);
+      k.lastSlot = i + 1;
+      attr.needsUpdate = true;
+      k.trail?.geometry.setDrawRange(0, i + 2);
+    }
+  }
+
   return {
-    setTrajectory(samples) {
+    setTrajectory(samples, other = []) {
       clear();
-      const n = samples.length;
-      points = new Float32Array(n * 3);
+      comparing = other.length > 0;
       const box = new THREE.Box3();
-      samples.forEach((s, i) => {
-        const p = toScene(s);
-        points.set(p, i * 3);
-        box.expandByPoint(new THREE.Vector3(...p));
-      });
+      for (const list of [samples, other]) for (const s of list) box.expandByPoint(new THREE.Vector3(...toScene(s)));
       box.expandByPoint(new THREE.Vector3(0, 0, 0));
       center = box.getCenter(new THREE.Vector3());
       radius = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1);
 
-      // burn part, then ballistic part (one sample overlaps so there is no gap)
-      let firstBallistic = samples.findIndex(s => s.phase !== Sample_Phase.BURN);
-      if (firstBallistic < 0) firstBallistic = n;
-      const burnEnd = Math.min(n, firstBallistic + 1);
-      if (burnEnd > 1) dynamic.add(line(points.slice(0, burnEnd * 3), burn));
-      if (n - firstBallistic > 0 && n > 1) dynamic.add(line(points.slice(Math.max(0, firstBallistic - 1) * 3), accent));
+      drawTrack(tracks[0], samples, accent);
+      if (comparing) drawTrack(tracks[1], other, compare);
 
       const extent = Math.max(box.max.x - box.min.x, box.max.z - box.min.z, 1);
       const size = Math.ceil(extent * 1.2 / 10) * 10 || 10;
       const grid = new THREE.GridHelper(size, 10, new THREE.Color(css('--color-border')), new THREE.Color(css('--color-border')));
-      grid.position.set(box.getCenter(new THREE.Vector3()).x, 0, box.getCenter(new THREE.Vector3()).z);
+      grid.position.set(center.x, 0, center.z);
       dynamic.add(grid);
 
       const axisLen = size / 2;
@@ -133,35 +198,11 @@ export function createScene(host: HTMLElement): SceneApi {
         l.scale.multiplyScalar(axisLen / 8);
         dynamic.add(l);
       }
-
-      const t = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: new THREE.Color(css('--color-fg')) }));
-      // one extra slot at the end of the buffer holds the interpolated point
-      lastSlot = -1;
-      trailBuf = new Float32Array((n + 1) * 3);
-      trailBuf.set(points);
-      t.geometry.setAttribute('position', new THREE.BufferAttribute(trailBuf, 3));
-      t.geometry.setDrawRange(0, 1);
-      trail = t;
-      dynamic.add(t);
-      marker.scale.setScalar(radius / 60);
       fit();
     },
-    setState(st) {
-      const n = points.length / 3;
-      if (n === 0) return;
-      const [x, y, z] = [st.x, st.z, -st.y];
-      marker.position.set(x, y, z);
-      // the trail: samples 0..index, then the interpolated point (the slot after them)
-      const k = Math.min(st.index, n - 1);
-      const attr = trail?.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
-      if (attr) {
-        // restore the slot the previous state overwrote, then write the current one
-        if (lastSlot >= 0 && lastSlot < n) trailBuf.set(points.subarray(lastSlot * 3, lastSlot * 3 + 3), lastSlot * 3);
-        trailBuf.set([x, y, z], (k + 1) * 3);
-        lastSlot = k + 1;
-        attr.needsUpdate = true;
-        trail?.geometry.setDrawRange(0, k + 2);
-      }
+    setState(st, other) {
+      setOne(tracks[0], st);
+      if (other && comparing) setOne(tracks[1], other);
       render();
     },
     resetView: fit,

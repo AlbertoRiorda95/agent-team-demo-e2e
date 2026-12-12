@@ -438,3 +438,186 @@ test('Export: error inline and in the live region, no file, retry', async ({ pag
   await dl;
   await expect(page.getByTestId('export-actions')).not.toContainText('Download failed');
 });
+
+// Compare (docs/design/trajectory-compare.md): A open in History, B from another row.
+// A has 30 samples (flight 2.9 s), B has 12 (1.1 s), ID3 has one sample.
+async function openCompare(page: Page) {
+  await page.route('**/api/launches?*', route =>
+    route.fulfill({ json: { items: [summary(ID1, 3), summary(ID2, 2), summary(ID3, 1)], next_cursor: null } }),
+  );
+}
+const countOf = (id: string) => (id === ID1 ? 30 : id === ID2 ? 12 : 1);
+async function serveTrajectories(page: Page) {
+  await page.route('**/api/launches/*/trajectory', route => {
+    const id = route.request().url().split('/').at(-2) ?? '';
+    return route.fulfill({ json: trajectory(id, countOf(id)) });
+  });
+}
+const compareButton = (page: Page, id: string, minute: string) =>
+  page.getByRole('button', { name: new RegExp(`^Compare with launch ${id.slice(0, 8)} received 10:${minute}:00$`) });
+async function openA(page: Page) {
+  await openCompare(page);
+  await openHistory(page);
+  await page.locator('tr[data-launch-id]').nth(0).click();
+  await expect(page.getByText('sample #0 of 30')).toBeVisible();
+}
+
+test('Compare: no button before A is loaded or in Live', async ({ page }) => {
+  await openCompare(page);
+  await serveTrajectories(page);
+  await open(page);
+  await connect(page);
+  await send(page, trajectory(ID1, 30), ID1);
+  await expect(page.getByRole('button', { name: /^Compare/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'History' }).click();
+  await expect(page.locator('tr[data-launch-id]')).toHaveCount(3);
+  await expect(page.getByRole('button', { name: /^Compare/ })).toHaveCount(0);
+});
+
+test('Compare: B overlays A on one clock, readouts, summary, table toggle, stop', async ({ page }, info) => {
+  await serveTrajectories(page);
+  await openA(page);
+  await expect(compareButton(page, ID1, '03')).toHaveCount(0); // not on A's row
+  await expect(compareButton(page, ID2, '02')).toBeVisible();
+  await expect(compareButton(page, ID3, '01')).toBeVisible();
+
+  // keyboard: Tab to the button, Enter fetches B once; the row is not selected
+  await compareButton(page, ID2, '02').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: `B · ${ID2.slice(0, 8)}` })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText(`Comparing ${ID1.slice(0, 8)} with ${ID2.slice(0, 8)}`);
+  await expect(page.getByRole('img', { name: /3D view comparing A 6f1c2a52.* and B 9a8b7c6d/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: `A · ${ID1.slice(0, 8)}` })).toBeVisible();
+  await expect(page.locator('tr[data-launch-id]').nth(0)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: /^Comparing with launch 9a8b7c6d/ })).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByText('0.00 / 2.90 s')).toBeVisible(); // the longer flight
+  await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
+
+  const readoutA = page.getByTestId('readout-A');
+  const readoutB = page.getByTestId('readout-B');
+  await expect(readoutA).toContainText('sample #0 of 30');
+  await expect(readoutB).toContainText('sample #0 of 12');
+  await expect(page.getByText('Burn A')).toBeVisible();
+  await expect(page.getByText('Burn B')).toBeVisible();
+  // the summary has two columns and the export stays
+  await expect(page.getByRole('columnheader', { name: 'B', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download CSV' })).toBeVisible();
+
+  // t = 2.55 s: past B's flight (1.1 s): B holds its last sample and says so
+  const scrub = page.getByRole('slider', { name: 'Playback time' });
+  await scrub.evaluate((el: HTMLInputElement) => {
+    el.value = '2.55';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect(readoutA).toContainText('between #25 and #26 of 30');
+  await expect(readoutB).toContainText('sample #11 of 12');
+  await expect(readoutB).toContainText('Ended at 1.10 s');
+  await expect(readoutA).not.toContainText('Ended at');
+  await checks(page, 'compare', info);
+
+  // the table toggle follows the chosen trajectory
+  await page.getByRole('group', { name: 'Table' }).getByRole('button', { name: 'B', exact: true }).click();
+  await expect(page.locator('tr[aria-current="true"]')).toContainText('11');
+  await page.getByRole('group', { name: 'Table' }).getByRole('button', { name: 'A', exact: true }).click();
+  await expect(page.locator('tr[aria-current="true"]')).toContainText('25');
+
+  // Stop comparing: single view, t kept, focus on A's row, live region
+  await page.getByRole('button', { name: 'Stop comparing' }).click();
+  await expect(page.getByTestId('readout-B')).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveText('Comparison ended');
+  await expect(page.locator('tr[data-launch-id]').nth(0)).toBeFocused();
+  await expect(page.getByRole('group', { name: 'Table' })).toHaveCount(0);
+  await expect(page.getByRole('img', { name: /^3D view of trajectory 6f1c2a52/ })).toBeVisible();
+  await expect(page.getByText('2.55 / 2.90 s')).toBeVisible();
+});
+
+test('Compare: Play moves both on the same clock', async ({ page }) => {
+  await serveTrajectories(page);
+  await openA(page);
+  await compareButton(page, ID2, '02').click();
+  await expect(page.getByTestId('readout-B')).toContainText('sample #0 of 12');
+  await page.getByRole('combobox', { name: 'Playback speed' }).selectOption('4');
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect(page.getByTestId('readout-B')).toContainText('Ended at 1.10 s', { timeout: 3000 });
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible({ timeout: 3000 });
+  await expect(page.getByTestId('readout-A')).toContainText('sample #29 of 30');
+});
+
+test('Compare: loading state of B, A stays playable', async ({ page }, info) => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>(r => (release = r));
+  await page.route('**/api/launches/*/trajectory', async route => {
+    const id = route.request().url().split('/').at(-2) ?? '';
+    if (id === ID2) await gate;
+    await route.fulfill({ json: trajectory(id, countOf(id)) });
+  });
+  await openA(page);
+  await compareButton(page, ID2, '02').click();
+  await expect(page.getByTestId('readout-B')).toContainText('Loading B…');
+  await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
+  await checks(page, 'compare-loading', info);
+  release();
+  await expect(page.getByTestId('readout-B')).toContainText('sample #0 of 12');
+});
+
+test('Compare: B errors (404, 503) with Retry and Stop comparing; Retry shows B', async ({ page }, info) => {
+  let status = 404;
+  await page.route('**/api/launches/*/trajectory', route => {
+    const id = route.request().url().split('/').at(-2) ?? '';
+    if (id === ID2 && status !== 200) return route.fulfill(problem(status, status === 404 ? 'No stored launch has this id' : 'The history database is unreachable'));
+    return route.fulfill({ json: trajectory(id, countOf(id)) });
+  });
+  await openA(page);
+  await compareButton(page, ID2, '02').click();
+  await expect(page.getByTestId('readout-B')).toContainText('Could not load B: No stored launch has this id');
+  await expect(page.getByRole('status')).toHaveText('Could not load B: No stored launch has this id');
+  await expect(page.getByRole('button', { name: 'Stop comparing' })).toBeVisible();
+  await expect(page.getByText('sample #0 of 30')).toBeVisible(); // A unaffected
+  await checks(page, 'compare-error', info);
+  status = 503;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByTestId('readout-B')).toContainText('The history database is unreachable');
+  status = 200;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByTestId('readout-B')).toContainText('sample #0 of 12');
+  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+});
+
+test('Compare: B with one sample ends at 0.00 s, Play stays enabled', async ({ page }, info) => {
+  await serveTrajectories(page);
+  await openA(page);
+  await compareButton(page, ID3, '01').click();
+  const readoutB = page.getByTestId('readout-B');
+  await expect(readoutB).toContainText('sample #0 of 1');
+  await expect(readoutB).toContainText('Ended at 0.00 s');
+  await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
+  await checks(page, 'compare-one-sample', info);
+});
+
+test('Compare: replace B, change A keeps B, B as A ends the comparison, Live and back', async ({ page }) => {
+  await serveTrajectories(page);
+  await openA(page);
+  await compareButton(page, ID2, '02').click();
+  await expect(page.getByTestId('readout-B')).toContainText('sample #0 of 12');
+  await compareButton(page, ID3, '01').click(); // replaces B
+  await expect(page.getByTestId('readout-B')).toContainText('sample #0 of 1');
+  await expect(compareButton(page, ID2, '02')).toBeVisible();
+
+  // another row replaces A and keeps B
+  await page.locator('tr[data-launch-id]').nth(1).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('readout-A')).toContainText('sample #0 of 12');
+  await expect(page.getByTestId('readout-B')).toContainText('sample #0 of 1');
+
+  // Live hides the comparison, History shows it again paused at 0
+  await page.getByRole('button', { name: /^Live/ }).click();
+  await expect(page.getByTestId('readout-B')).toHaveCount(0);
+  await page.getByRole('button', { name: 'History' }).click();
+  await expect(page.getByTestId('readout-B')).toContainText('sample #0 of 1');
+
+  // B's row selected: it becomes A and the comparison ends
+  await page.locator('tr[data-launch-id]').nth(2).click();
+  await expect(page.getByText('sample #0 of 1')).toBeVisible();
+  await expect(page.getByTestId('readout-B')).toHaveCount(0);
+  await expect(page.getByRole('status')).toHaveText('Comparison ended');
+});
