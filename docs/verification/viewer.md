@@ -1,9 +1,9 @@
 # Viewer (viz-web)
 
-Requirements: VR-21 to VR-25 and VR-57 ([README](README.md#traceability)).
+Requirements: VR-21 to VR-25, VR-57 and VR-58 ([README](README.md#traceability)).
 Source: `project.md` > Core flows 5 and 6, Screens (Viewer), Non-functional
 (accessibility), `docs/design/viewer.md`, `docs/design/trajectory-export.md`,
-`services/viz-web/server/openapi.yaml`.
+`docs/design/trajectory-compare.md`, `services/viz-web/server/openapi.yaml`.
 Shortcuts: [setup.md](setup.md#shortcuts-used-by-the-other-chapters).
 
 The UI: `http://127.0.0.1:3001/` (the built UI served by the server). State
@@ -137,3 +137,68 @@ With the system up and a stored launch, open the viewer:
    reader announces it (polite live region). `docker compose start postgres`,
    activate it again: the file is saved and the error goes away.
 5. At 320 px wide the two buttons stack, with no horizontal scroll.
+
+### viewer#11 Compare two stored launches (UI)
+Source: `docs/design/trajectory-compare.md`. Two stored launches with
+different flight times: the reference launch (A, 1661 samples, 16.6 s,
+propagation#1) and, after the window, the same launch at 30° elevation (B,
+a shorter flight):
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$API/launches" -H 'content-type: application/json' -d "$REF"
+sleep 300
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$API/launches" -H 'content-type: application/json' -d "$(jq -c '.elevation_deg = 30' <<<"$REF")"
+sleep 5
+curl -s "$VIZ/api/launches?limit=2" | jq -r '.items[] | [.launch_id, .request.elevation_deg, .flight_time_s, .sample_count] | @tsv'
+B=$(curl -s "$VIZ/api/launches?limit=2" | jq -r '.items[0].launch_id'); A=$(curl -s "$VIZ/api/launches?limit=2" | jq -r '.items[1].launch_id')
+for id in "$A" "$B"; do curl -s "$VIZ/api/launches/$id/trajectory" | jq -c '.samples[300] | {seq, t_s, x_m, y_m, z_m, vx_mps, vy_mps, vz_mps, phase}'; done
+```
+Expected: `202` twice; two rows, B first (30°, `flight_time_s` below A's
+16.6 s), A second (60°, 1661 samples); then sample #300 (t = 3.00 s) of A and
+of B. In the viewer (`http://127.0.0.1:3001/`), from the keyboard where it
+says so:
+1. Live, and History before a row is selected: no "Compare" button.
+2. History: select A's row. Once "sample #0 of 1661" shows, every other row
+   has a "Compare" button; A's row has none. Tab to B's button: its
+   accessible name is "Compare with launch <first 8 characters of B>
+   received <hh:mm:ss of B's row>". Press Enter (Space on another try): focus
+   stays on the button, readout B shows "Loading B…" briefly, A's Play stays
+   enabled.
+3. B loaded: B's line is drawn in magenta next to A's cyan line, burn part
+   dashed and ballistic part solid in both, with "A" and "B" labels at the
+   markers; the camera frames both. The scene's accessible name begins "3D
+   view comparing A <A short id>" and names B; readouts "A · <A short id>"
+   and "B · <B short id>", each with its swatch; A's row is marked "A" and
+   B's "B", B's button reads "Comparing" and is disabled; the timeline reads
+   "0.00 / 16.60 s" (the longer flight) and shows "Burn A" and "Burn B";
+   playback is paused at t = 0; a screen reader announces "Comparing <A short
+   id> with <B short id>".
+4. Same t: focus the scrubber, press Shift+Right three times: t = 3.00 s in
+   both readouts. Readout A shows sample #300 of 1661 and readout B sample
+   #300 of B's count, and their x, y, z, vx, vy, vz and phase equal, to the 2
+   decimals shown, the `samples[300]` lines of A and of B above (the values
+   the single view of each launch shows at 3.00 s).
+5. Press End: t = 16.60 s; readout A shows sample #1660 with no "Ended at";
+   readout B holds its last sample and reads "Ended at <B's flight_time_s>
+   s". Play, Pause, Rewind, the arrow keys and the speed control (4×) move
+   both markers on the one clock.
+6. Summary: two columns "A" and "B", the same fields, no difference column;
+   "Download CSV" saves A's file (viewer#10). Toggle "Table: B": the sample
+   table lists B's samples and highlights B's current row; "A" brings A's
+   back.
+7. "Stop comparing" (readout B): B, its readout, its band and the table
+   toggle go; the camera fits A; t is kept (clamped to A's 16.60 s); focus is
+   on A's row; a screen reader announces "Comparison ended".
+8. Error of B: with A still selected and no comparison, run `docker compose
+   stop postgres`, then "Compare" on B's row: readout B shows "Could not load
+   B: <detail>" (the 503 problem of viewer#7) with Retry and "Stop
+   comparing", announced by a screen reader; the scene shows A only and A
+   still plays. `docker compose start postgres`, then Retry: B is shown.
+9. Change B and A: "Compare" on a third row replaces B. Selecting another
+   row (click or Enter) replaces A and keeps B, rewound to 0. Selecting B's
+   row makes it A and ends the comparison ("Comparison ended").
+10. Live and back: with A and B shown, switch to Live (no B there), then back
+    to History: A and B again, paused at 0.
+11. At 1280 px readout A is over readout B in the right column; at 768 px
+    and 320 px one column (scene, timeline, readout A, readout B, summary,
+    list, table), no horizontal scroll; every new control (Compare, Stop
+    comparing, Retry, the table toggle) has a visible focus ring.
