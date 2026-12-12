@@ -1,16 +1,33 @@
 <script setup lang="ts">
 import type { LaunchRow } from '../api/history';
-import { endReasonShort, num, receivedLabel } from '../viewer/format';
+import { endReasonShort, num, receivedLabel, shortId } from '../viewer/format';
 
-defineProps<{
+const props = defineProps<{
   rows: readonly LaunchRow[];
   loading: boolean;
   loadingMore: boolean;
   error: string;
   hasMore: boolean;
   selectedId: string;
+  /** A is loaded: the rows offer "Compare". */
+  canCompare?: boolean;
+  /** The launch compared with A (B), '' when there is none. */
+  compareId?: string;
 }>();
-const emit = defineEmits<{ select: [id: string]; retry: []; more: [] }>();
+const emit = defineEmits<{ select: [id: string]; retry: []; more: []; compare: [id: string] }>();
+
+const timeOf = (iso: string): string => receivedLabel(iso).slice(11, 19);
+const nameOf = (r: LaunchRow): string => `launch ${shortId(r.launchId)} received ${timeOf(r.receivedAt)}`;
+
+/** Focus the row of a launch (after "Stop comparing"). */
+function focusRow(id: string): void {
+  document.querySelector<HTMLElement>(`[data-launch-id="${CSS.escape(id)}"]`)?.focus();
+}
+defineExpose({ focusRow });
+
+function compare(id: string): void {
+  if (id !== props.compareId) emit('compare', id);
+}
 </script>
 
 <template>
@@ -95,6 +112,12 @@ const emit = defineEmits<{ select: [id: string]; retry: []; more: [] }>();
               <th scope="col">
                 End reason
               </th>
+              <th
+                v-if="canCompare"
+                scope="col"
+              >
+                Compare
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -102,6 +125,7 @@ const emit = defineEmits<{ select: [id: string]; retry: []; more: [] }>();
               v-for="r in rows"
               :key="r.launchId"
               :aria-selected="r.launchId === selectedId"
+              :data-launch-id="r.launchId"
               tabindex="0"
               @click="emit('select', r.launchId)"
               @keydown.enter.prevent="emit('select', r.launchId)"
@@ -117,6 +141,35 @@ const emit = defineEmits<{ select: [id: string]; retry: []; more: [] }>();
               <td>{{ num(r.rangeM) }} m</td>
               <td>{{ num(r.maxHeightM) }} m</td>
               <td>{{ endReasonShort(r.endReason) }}</td>
+              <td v-if="canCompare">
+                <span
+                  v-if="r.launchId === selectedId && compareId"
+                  class="tag"
+                ><span
+                  class="swatch a"
+                  aria-hidden="true"
+                />A</span>
+                <template v-else-if="r.launchId !== selectedId">
+                  <span
+                    v-if="r.launchId === compareId"
+                    class="tag"
+                  ><span
+                    class="swatch b"
+                    aria-hidden="true"
+                  />B</span>
+                  <button
+                    type="button"
+                    class="compare"
+                    :aria-disabled="r.launchId === compareId ? 'true' : undefined"
+                    :aria-label="(r.launchId === compareId ? 'Comparing with ' : 'Compare with ') + nameOf(r)"
+                    @click.stop="compare(r.launchId)"
+                    @keydown.enter.stop
+                    @keydown.space.stop
+                  >
+                    {{ r.launchId === compareId ? 'Comparing' : 'Compare' }}
+                  </button>
+                </template>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -190,6 +243,27 @@ tbody tr td {
 tbody tr[aria-selected='true'] {
   background: var(--color-bg);
   outline: 1px solid var(--color-accent);
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-right: var(--space-2);
+}
+.swatch {
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--radius-1);
+}
+.swatch.a {
+  background: var(--color-accent);
+}
+.swatch.b {
+  background: var(--color-compare);
+}
+.compare[aria-disabled='true'] {
+  color: var(--color-fg-muted);
+  cursor: default;
 }
 .more {
   margin-top: var(--space-3);

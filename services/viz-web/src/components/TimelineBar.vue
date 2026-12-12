@@ -2,10 +2,11 @@
 import { computed } from 'vue';
 import { SPEEDS } from '../viewer/playback';
 
-const props = defineProps<{ t: number; tLast: number; burnEnd: number; playing: boolean; disabled: boolean; canPlay: boolean; speed: number }>();
+const props = withDefaults(defineProps<{ t: number; tLast: number; burnEnd: number; burnEndB?: number | null; playing: boolean; disabled: boolean; canPlay: boolean; speed: number }>(), { burnEndB: null });
 const emit = defineEmits<{ play: []; pause: []; rewind: []; seek: [t: number]; step: [delta: number]; stepSeconds: [delta: number]; speed: [value: number]; edge: [end: boolean] }>();
 
 const burnPct = computed(() => (props.tLast > 0 ? Math.min(100, (props.burnEnd / props.tLast) * 100) : 0));
+const burnPctB = computed(() => (props.burnEndB !== null && props.tLast > 0 ? Math.min(100, (props.burnEndB / props.tLast) * 100) : 0));
 const text = computed(() => `t = ${props.t.toFixed(2)} s`);
 
 function onKey(e: KeyboardEvent): void {
@@ -45,21 +46,43 @@ function onKey(e: KeyboardEvent): void {
     >
       {{ playing ? 'Pause' : 'Play' }}
     </button>
-    <input
-      class="scrub"
-      type="range"
-      min="0"
-      :max="tLast"
-      step="any"
-      :value="t"
-      :disabled="disabled"
-      aria-label="Playback time"
-      :aria-valuetext="text"
-      :style="{ '--burn-pct': `${burnPct}%` }"
-      @input="emit('seek', Number(($event.target as HTMLInputElement).value))"
-      @keydown="onKey"
-    >
+    <div class="scrubber">
+      <input
+        class="scrub"
+        type="range"
+        min="0"
+        :max="tLast"
+        step="any"
+        :value="t"
+        :disabled="disabled"
+        aria-label="Playback time"
+        :aria-valuetext="text"
+        :style="{ '--burn-pct': `${burnPct}%` }"
+        @input="emit('seek', Number(($event.target as HTMLInputElement).value))"
+        @keydown="onKey"
+      >
+      <span
+        v-if="burnEndB !== null"
+        class="band-b"
+        data-testid="burn-band-b"
+        aria-hidden="true"
+        :style="{ width: `${burnPctB}%` }"
+      />
+    </div>
     <span class="time">{{ t.toFixed(2) }} / {{ tLast.toFixed(2) }} s</span>
+    <p
+      v-if="burnEndB !== null"
+      class="legend"
+    >
+      <span><span
+        class="key burn"
+        aria-hidden="true"
+      />Burn A</span>
+      <span><span
+        class="key compare"
+        aria-hidden="true"
+      />Burn B</span>
+    </p>
     <label class="speed">
       <span>Speed</span>
       <select
@@ -86,8 +109,39 @@ function onKey(e: KeyboardEvent): void {
   gap: var(--space-2);
   margin-top: var(--space-2);
 }
-.scrub {
+.scrubber {
   flex: 1 1 8rem;
+  min-width: 0;
+}
+.band-b {
+  display: block;
+  height: var(--space-1);
+  background: var(--color-compare);
+}
+.legend {
+  flex-basis: 100%;
+  display: flex;
+  gap: var(--space-4);
+  margin: 0;
+  color: var(--color-fg-muted);
+  order: 9;
+}
+.key {
+  display: inline-block;
+  width: var(--space-4);
+  height: var(--space-1);
+  margin-right: var(--space-2);
+  vertical-align: middle;
+}
+.key.burn {
+  background: var(--color-burn);
+}
+.key.compare {
+  background: var(--color-compare);
+}
+.scrub {
+  display: block;
+  width: 100%;
   min-height: var(--touch-target);
   accent-color: var(--color-accent);
   background: linear-gradient(to right, var(--color-burn) var(--burn-pct), var(--color-accent) var(--burn-pct)) center / 100% var(--space-1) no-repeat;

@@ -6,8 +6,11 @@ import { createScene, type SceneApi } from '../viewer/scene';
 
 const props = defineProps<{
   samples: readonly Sample[];
+  /** B when comparing. */
+  samplesB?: readonly Sample[];
   index: number;
   state?: PlaybackState;
+  stateB?: PlaybackState;
   label: string;
   loading?: boolean;
   error?: string;
@@ -22,8 +25,8 @@ let observer: ResizeObserver | undefined;
 
 function draw(): void {
   if (api.value && props.samples.length > 0) {
-    api.value.setTrajectory(props.samples);
-    if (props.state) api.value.setState(props.state);
+    api.value.setTrajectory(props.samples, props.samplesB);
+    if (props.state) api.value.setState(props.state, props.stateB);
   }
 }
 
@@ -44,8 +47,8 @@ onBeforeUnmount(() => {
   observer?.disconnect();
   api.value?.dispose();
 });
-watch(() => props.samples, draw);
-watch(() => props.state, st => st && api.value?.setState(st));
+watch(() => [props.samples, props.samplesB], draw);
+watch(() => [props.state, props.stateB] as const, ([st, b]) => st && api.value?.setState(st, b));
 
 const empty = () => props.samples.length === 0 && !props.loading && !props.error;
 </script>

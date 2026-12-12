@@ -1,9 +1,24 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
 import type { PlaybackState } from '../viewer/interpolate';
-import { num, phaseLabel } from '../viewer/format';
+import { num, phaseLabel, shortId } from '../viewer/format';
 
-const props = defineProps<{ state?: PlaybackState; total: number }>();
+const props = withDefaults(
+  defineProps<{
+    state?: PlaybackState;
+    total: number;
+    /** "A" or "B" when comparing: header "<tag> · <short id>" with its swatch. */
+    tag?: 'A' | 'B';
+    launchId?: string;
+    /** The trajectory's own last time, when the shared clock is at or past it. */
+    endedAt?: number | null;
+    loading?: boolean;
+    error?: string;
+  }>(),
+  { state: undefined, tag: undefined, launchId: '', endedAt: null, loading: false, error: '' },
+);
+const headingId = useId();
+const title = computed(() => (props.tag ? `${props.tag} · ${shortId(props.launchId)}` : 'Readout'));
 const dash = '—';
 const speed = computed(() => (props.state ? Math.hypot(props.state.vx, props.state.vy, props.state.vz) : 0));
 const where = computed(() => {
@@ -32,15 +47,42 @@ const rows = computed<Array<[string, string]>>(() => {
 <template>
   <section
     class="panel"
-    aria-labelledby="readout-h"
+    :aria-labelledby="headingId"
+    :aria-busy="loading"
+    :data-testid="tag ? `readout-${tag}` : 'readout'"
   >
-    <h2 id="readout-h">
-      Readout
+    <h2 :id="headingId">
+      <span
+        v-if="tag"
+        class="swatch"
+        :class="tag === 'B' ? 'b' : 'a'"
+        aria-hidden="true"
+      />{{ title }}
     </h2>
-    <p class="count">
-      {{ where }}
+    <p
+      v-if="loading"
+      class="count"
+    >
+      Loading B…
     </p>
-    <dl>
+    <template v-else-if="error">
+      <p class="error">
+        Could not load B: {{ error }}
+      </p>
+    </template>
+    <template v-else>
+      <p class="count">
+        {{ where }}
+      </p>
+      <p
+        v-if="endedAt !== null"
+        class="ended"
+      >
+        Ended at {{ num(endedAt) }} s
+      </p>
+    </template>
+    <slot name="actions" />
+    <dl v-if="!loading && !error">
       <template
         v-for="[k, v] in rows"
         :key="k"
@@ -60,8 +102,30 @@ const rows = computed<Array<[string, string]>>(() => {
   background: var(--color-surface);
 }
 h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0 0 var(--space-2);
   font-size: var(--font-size-body);
+}
+.swatch {
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--radius-1);
+}
+.swatch.a {
+  background: var(--color-accent);
+}
+.swatch.b {
+  background: var(--color-compare);
+}
+.error {
+  margin: 0 0 var(--space-2);
+  color: var(--color-danger);
+}
+.ended {
+  margin: 0 0 var(--space-2);
+  color: var(--color-warning);
 }
 .count {
   margin: 0 0 var(--space-2);
