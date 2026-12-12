@@ -37,3 +37,8 @@ tools, and read CI failures with `gh run view <run> --job <id> --log-failed`. Se
 On 2026-12-07 (#213) the infra hook blocked a `sed -i` and a `git commit -m` only
 because their text contained `kubectl auth can-i ...`: for any kubectl text use
 the Edit tool and `git commit -F <file>`.
+
+On 2026-12-12 (#265) docker worked again; hadolint is not installed on the
+runner, so it ran as `docker run --rm -i hadolint/hadolint:v2.12.0 hadolint - < Dockerfile`.
+The api Dockerfile already has 3 DL3006 warnings on its ARG-based `FROM` lines
+(exit 1): mention them as pre-existing, do not try to fix them.
