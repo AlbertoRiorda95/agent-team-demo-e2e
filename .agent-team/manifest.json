@@ -58,7 +58,7 @@
     "ci/scan.sh": "f711573c83c32df8e4ec2f4b0900885445f73b268aef734ec41ae52226dd870e",
     "ci/scanners.env": "f43f1d12a27985e10110a4731ef19f5c244f8b4124cdcce6c509204e10e017ef",
     "docs/agents/README.md": "d2682620270cbfd20e4b2f7a5ef42ba298b64d3d4b8503240f64de38acc6fe72",
-    "docs/agents/alignment.md": "a470a0c9d0d3e32d3f1bc94c04b21802fa3739c982c9e004cc55aded04f7b79f",
+    "docs/agents/alignment.md": "b937870a27d1452c10a5c574cd5946aba99d2157002abe29810b2c68810b08b1",
     "docs/agents/ci.md": "e0700811120363438b32bc87e91d7d3db30418371bb60eb64ec0d915bd0bb2c2",
     "docs/agents/dependencies.md": "55df3acfb0190fe6d3ef37694a12a2e4b8620c334ff7903961e2ec03b1bd07a7",
     "docs/agents/merge-requests.md": "bc4107756b71d59ca54015c0348aa7ad36e3300807e09302a5c39579e37736bc",
@@ -103,11 +103,11 @@
     "scripts/agentteam/starters.py": "27a617b7017a1e694769aeee1082bccd3d9700f805e14ec7b454f0ec8981fc4b",
     "scripts/agentteam/trackers/__init__.py": "2a569b72daf6740e6628d7e087a43080da114963359908170d1a17dbde65796d",
     "scripts/agentteam/trackers/github.py": "6302ff24a321323dcdd20fbb37b5268184e5e8074fe3c61f5901143b245e93f2",
-    "scripts/alignment.py": "30b419828cd26c277a511206fc05e2bdb5b75e429f8a2f05a7f44e1293f61e50",
+    "scripts/alignment.py": "634c614704e764ee1f7c8608e6ab4998373b9b9b272dbb0859905bfded2dd742",
     "scripts/check-skills.sh": "ec22e4aee05ee59706cb0983c8bd61624f829995e75478c9da01f6fed8a06a47",
     "scripts/create-issues.py": "9e424257f27e026352b8e4af80f72b25b88276d6acaf71385011712d2b82fb57",
     "scripts/create-labels.sh": "1c71c75d2995b0227f3acca426fe1ca5ba7440df94fffd09afac44309ab8ecc9",
-    "scripts/dispatch.py": "f238bf862ad55cd6532659c2b6ef39525bd0dbdffab782c9bd91b98c000b7e49",
+    "scripts/dispatch.py": "b4c62b90730351b683a0cf7113a395389fa4f48eb1716b33915d0ce2eb5cf28f",
     "scripts/git-hooks/spec-sync.sh": "6dbaac112861a121a6002e7a9cbe6273afa34a5df4bc3302936d8a8950a5ca59",
     "scripts/hooks/_note.sh": "580649df0b2dafa057e606b172af0f10d693b6be5e32685da28b5a87235a0f3b",
     "scripts/hooks/alignment-check.sh": "b069a7d00ef9dcc075b777dd82b502507d92bf565806697f414283b16fe4258d",
@@ -128,6 +128,6 @@
   },
   "installed": "2026-11-20",
   "pending": [],
-  "plugin_version": "1.9.2",
-  "upgraded": "2026-12-11"
+  "plugin_version": "1.9.3",
+  "upgraded": "2026-12-12"
 }
