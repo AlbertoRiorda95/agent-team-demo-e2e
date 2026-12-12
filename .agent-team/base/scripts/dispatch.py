@@ -54,6 +54,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from agentteam import config, core, specs  # noqa: E402
+import alignment  # noqa: E402
 
 
 def git(*args, timeout=30):
@@ -113,30 +114,39 @@ class SpecCheck:
         return None
 
 
-def done_alignment(ref):
-    """The entries of docs/alignment/ still `status: open` whose follow-up actions are all ticked: nobody
-    closes them in CI (docs/agents/alignment.md), so the plan says which ones are ready to be."""
+def _alignment_files(ref):
+    """(names, read) of docs/alignment/ on ref (the working tree without one)."""
     if ref is None:
-        names, read = sorted(glob.glob("docs/alignment/20*.md")), lambda n: pathlib.Path(n).read_text(encoding="utf-8")
-    else:
-        out = git("ls-tree", "--name-only", ref, "docs/alignment/") or ""
-        names = sorted(n for n in out.split() if re.search(r"/20[^/]*\.md$", n))
-        read = lambda n: git("show", f"{ref}:{n}") or ""  # noqa: E731
-    ready = []
-    for n in names:
-        text = read(n)
-        if not re.search(r"^status:\s*open\b", text, re.M):
-            continue
-        actions = re.search(r"^## Follow-up actions\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
-        boxes = re.findall(r"^\s*- \[( |x|X)\]", actions.group(1), re.M) if actions else []
-        if boxes and all(b != " " for b in boxes):
-            ready.append(os.path.basename(n))
-    return ready
+        return sorted(glob.glob("docs/alignment/20*.md")), None
+    out = git("ls-tree", "--name-only", ref, "docs/alignment/") or ""
+    return (sorted(n for n in out.split() if re.search(r"/20[^/]*\.md$", n)),
+            lambda n: git("show", f"{ref}:{n}") or "")
+
+
+def done_alignment(ref):
+    """The entries of docs/alignment/ still `status: open` whose follow-up actions are all ticked: the plan
+    says which ones are ready to be resolved."""
+    names, read = _alignment_files(ref)
+    return alignment.audit([], read=read, names=names)[1]
+
+
+def uncovered_alignment(ref, issues):
+    """How many unticked follow-up actions of open entries no open issue covers: no task will ever do
+    them, and `scripts/alignment.py audit --apply` creates one request issue each."""
+    names, read = _alignment_files(ref)
+    return sum(s == "no task" for _, _, s in alignment.audit(issues, read=read, names=names)[0])
+
+
+def follow_up(issue):
+    """A request issue created by scripts/alignment.py for a follow-up action: in every scope."""
+    return core.REQUEST in issue.labels and (core.key_of(issue) or "").startswith("docs/alignment/")
 
 
 def side_run(issue):
     """A request or an on-demand role: it ends with a comment and takes no slot of the milestone's tasks."""
     role = core.role_of(issue) or next((l[6:] for l in issue.labels if l.startswith("agent:")), "")
+    if follow_up(issue):
+        return False            # it changes code like a task: it takes its role's slot
     return core.REQUEST in issue.labels or role in core.ON_DEMAND
 
 
@@ -165,7 +175,8 @@ def plan(issues, trk, per_role, max_total, milestone=None, all_ms=False, specs_n
             by_key[core.key_of(i)] = i
     tasks = [i for i in issues if i.open and core.role_of(i) and not i.title.startswith("Design:")]
     if milestone:
-        scope, label = [i for i in tasks if core.code(i.milestone) == milestone], f"milestone {milestone}"
+        scope = [i for i in tasks if core.code(i.milestone) == milestone or (follow_up(i) and not i.milestone)]
+        label = f"milestone {milestone}"
     elif all_ms:
         scope, label = tasks, "all milestones"
     else:
@@ -181,7 +192,7 @@ def plan(issues, trk, per_role, max_total, milestone=None, all_ms=False, specs_n
             return label, running, [], [], [(i, "design it first: /agent-team:design-studio, then "
                                                  "/agent-team:create-issues (close it if obsolete)")
                                             for i in designs if i.milestone == first]
-        scope = [i for i in tasks if i.milestone == first]
+        scope = [i for i in tasks if i.milestone == first or (follow_up(i) and not i.milestone)]
         label = f"milestone {first}" if first else "issues without a milestone" if scope else "no task issues"
     running = [i for i in issues if i.open and core.started(i) and not side_run(i)]
     # slots per role, and per service in a monorepo ("[orders]" tasks): a task
@@ -299,6 +310,11 @@ def main():
         lines.append(f"\nAlignment entries with every follow-up action done ({len(closable)}): set "
                      "`status: resolved` and write the Resolution.")
         lines += [f"  docs/alignment/{n}" for n in closable]
+    loose = uncovered_alignment(now.ref, issues)
+    if loose:
+        lines.append(f"\nFollow-up actions of open alignment entries that no task covers ({loose}): nobody will do "
+                     "them. See them with `python3 scripts/alignment.py audit`; with --apply it creates one request "
+                     "issue each.")
     if now.updates:
         lines.append(f"\n{'Updating' if a.apply else 'Would update'} from the spec on {now.ref} ({len(now.updates)}):")
         lines += [f"  {i.id}  {i.title}" for i, _ in now.updates]

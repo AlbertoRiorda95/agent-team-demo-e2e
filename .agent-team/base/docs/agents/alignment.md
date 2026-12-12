@@ -32,5 +32,10 @@ What happens next depends on where you run:
   anyone to adapt, designer resolves it. The task's issue rarely names the
   entry (it is often written after the issue): the agent jobs put the role's
   open follow-up actions in the prompt (`scripts/alignment.py follow-ups
-  <role>`). `scripts/dispatch.py` lists the entries whose boxes are all ticked
-  and that are still open.
+  <role>`); boxes for the user and boxes that say "none" are not listed.
+  `scripts/dispatch.py` lists the entries whose boxes are all ticked and that
+  are still open, and counts the actions no open issue covers: no task will do
+  them. `scripts/alignment.py audit` shows which; with `--apply [<entry> ...]`
+  it creates one `request` issue per action (its key names the entry and the
+  box), which dispatch starts like a task in the role's slot. That agent checks
+  whether the action is already done, does it if not, and ticks the box.
