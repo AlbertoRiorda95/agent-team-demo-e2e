@@ -531,6 +531,27 @@ test('Compare: B overlays A on one clock, readouts, summary, table toggle, stop'
   await expect(page.getByText('2.55 / 2.90 s')).toBeVisible();
 });
 
+test('Compare: Enter on the disabled button of B keeps focus and sends no second request', async ({ page }) => {
+  await serveTrajectories(page);
+  await openA(page);
+  const requestsForB: string[] = [];
+  page.on('request', req => {
+    if (req.url().includes(`/api/launches/${ID2}/trajectory`)) requestsForB.push(req.url());
+  });
+  await compareButton(page, ID2, '02').click();
+  await expect(page.getByTestId('readout-B')).toContainText('sample #0 of 12');
+  expect(requestsForB).toHaveLength(1);
+
+  const comparing = page.getByRole('button', { name: /^Comparing with launch 9a8b7c6d/ });
+  await comparing.focus();
+  await page.keyboard.press('Enter');
+  await expect(comparing).toHaveAttribute('aria-disabled', 'true');
+  await expect(comparing).toBeFocused();
+  await expect(page.getByTestId('readout-B')).toContainText('sample #0 of 12');
+  await expect(page.getByRole('status')).toHaveText(`Comparing ${ID1.slice(0, 8)} with ${ID2.slice(0, 8)}`);
+  expect(requestsForB).toHaveLength(1);
+});
+
 test('Compare: Play moves both on the same clock', async ({ page }) => {
   await serveTrajectories(page);
   await openA(page);
