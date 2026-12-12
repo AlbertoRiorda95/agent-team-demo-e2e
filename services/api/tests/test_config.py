@@ -1,5 +1,7 @@
 """Configuration from the environment."""
 
+import logging
+
 import pytest
 
 from trajectory_api.adapters.http import json_pointer
@@ -13,6 +15,7 @@ def test_defaults_without_environment() -> None:
     assert settings.host == "127.0.0.1"
     assert settings.port == 8000
     assert settings.launch_window_s == 300
+    assert settings.log_level == logging.INFO
 
 
 def test_reads_the_environment() -> None:
@@ -39,6 +42,25 @@ def test_reads_the_launch_window() -> None:
 def test_rejects_an_invalid_launch_window(window: str) -> None:
     with pytest.raises(ValueError, match="LAUNCH_WINDOW_S"):
         load_settings({"LAUNCH_WINDOW_S": window})
+
+
+@pytest.mark.parametrize(
+    ("raw", "level"),
+    [
+        ("DEBUG", logging.DEBUG),
+        ("debug", logging.DEBUG),
+        (" warning ", logging.WARNING),
+        ("", logging.INFO),
+    ],
+)
+def test_reads_the_log_level(raw: str, level: int) -> None:
+    assert load_settings({"API_LOG_LEVEL": raw}).log_level == level
+
+
+@pytest.mark.parametrize("raw", ["verbose", "10", "WARN", "NOTSET"])
+def test_rejects_an_invalid_log_level(raw: str) -> None:
+    with pytest.raises(ValueError, match="API_LOG_LEVEL"):
+        load_settings({"API_LOG_LEVEL": raw})
 
 
 def test_json_pointer_escapes_special_characters() -> None:
