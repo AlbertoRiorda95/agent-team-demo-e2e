@@ -18,6 +18,7 @@
 # On your computer, export REGISTRY_TOKEN with your own token before running it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# shellcheck source=/dev/null  # registry.env, read at run time
 source ci/registry.env
 action=${1:-}
 case "$action" in login|publish|local) ;; *) echo "usage: $0 login | publish | local" >&2; exit 2 ;; esac

@@ -7,6 +7,7 @@
 ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 DIR="$ROOT/.handoff"
 [ -d "$DIR" ] || exit 0
+# shellcheck disable=SC2012  # newest file by time; names are the skill's own
 LATEST=$(ls -t "$DIR"/*.md 2>/dev/null | head -1)
 [ -n "$LATEST" ] || exit 0
 [ -n "$(find "$LATEST" -mtime -7 2>/dev/null)" ] || exit 0

@@ -13,3 +13,6 @@ docs/security/*
 .handoff/
 # drafts of PR descriptions and comments written by the agents in CI (--body-file)
 .agent-tmp/
+# Python bytecode caches (written by the project's scripts)
+__pycache__/
+*.pyc

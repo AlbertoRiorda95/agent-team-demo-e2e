@@ -22,6 +22,7 @@ case "$sender" in
 esac
 
 if [ -n "${ALLOWED_USERS:-}" ]; then
+  # shellcheck disable=SC2020  # both characters, comma and space, become a newline
   if ! tr ', ' '\n\n' <<<"$ALLOWED_USERS" | grep -qixF -- "$sender"; then
     echo "why=$sender is not in AGENT_ALLOWED_USERS, the people who start agents in this repository"
     exit 1

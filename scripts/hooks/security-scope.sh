@@ -5,6 +5,7 @@
 # network only reaches local and staging.
 
 command -v jq >/dev/null || { echo "Blocked: jq is not installed, so this hook cannot check the call. Install jq." >&2; exit 2; }   # never fail open
+# shellcheck source=/dev/null  # _note.sh, read at run time
 . "$(dirname "$0")/_note.sh"
 INPUT=$(cat)
 CMD=$(echo "$INPUT" | jq -r '.tool_input.command // empty')

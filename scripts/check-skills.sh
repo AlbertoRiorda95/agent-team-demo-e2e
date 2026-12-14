@@ -5,7 +5,7 @@
 # - lists the scripts shipped with the installed skills, to read before first use.
 # Exit code 1 if a skill is missing.
 set -uo pipefail
-cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" || exit 1
 missing=0
 for f in .claude/agents/*.md; do
   [ -f "$f" ] || continue   # Claude Code agents only: Codex and OpenCode have no preloaded skills
@@ -26,10 +26,11 @@ for f in .claude/agents/*.md; do
 done
 echo
 echo "Installed skills:"
+# shellcheck disable=SC2012  # the listing is for people, names are plain
 ls -1 .claude/skills .agents/skills 2>/dev/null | sed 's/^/  /'
 echo
 echo "Scripts shipped with the skills (read them before the first real task):"
-find .claude/skills .agents/skills -type f 2>/dev/null \( -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.mjs' -o -name '*.ts' \) \
-  -not -path '*/node_modules/*' | sort | sed 's/^/  /'
+find .claude/skills .agents/skills -type f \( -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.mjs' -o -name '*.ts' \) \
+  -not -path '*/node_modules/*' 2>/dev/null | sort | sed 's/^/  /'
 [ "$missing" -eq 0 ] && echo && echo "OK: every preloaded skill is installed."
 exit "$missing"
