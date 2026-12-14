@@ -139,6 +139,14 @@ jobs:
         env:
           REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
+      # A task the agent stopped on is on hold (ci/agent-stopped.sh): it resumes now.
+      - name: Resume
+        if: needs.route.outputs.pr == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ needs.route.outputs.issue }}
+        run: ./ci/agent-stopped.sh resume github "$ISSUE"
       # The open follow-up actions of docs/alignment/ for this role: the issue does not name
       # the entry, so the prompt lists them and the task that does one ticks its box.
       - name: Open follow-up actions
@@ -335,6 +343,16 @@ jobs:
           AGAIN: ${{ needs.route.outputs.mode == 'task' && 'remove and add the agent label again' || 'send the /agent request again' }}
         run: |
           gh issue comment "$NUMBER" --body "The agent run failed before finishing: $RUN. Fix the cause shown in the run, then $AGAIN."
+      # An agent that stopped on the issue without a pull request would take its role's
+      # dispatch slot for good: the issue goes on hold, with the agent label kept.
+      - name: Stopped without a pull request
+        if: always() && needs.route.outputs.pr == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ needs.route.outputs.issue }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: ./ci/agent-stopped.sh check github "$ISSUE" "$RUN"
       # The security report stays on the runner (docs/security/ is not committed): kept as an artifact.
       - if: always() && needs.route.outputs.label == 'agent:security'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -534,11 +552,17 @@ jobs:
           AGAIN: ${{ needs.route.outputs.mode == 'task' && 'remove and add the agent label again' || 'send the /agent request again' }}
         run: |
           gh issue comment "$NUMBER" --body "The agent run failed before finishing: $RUN. Fix the cause shown in the run, then $AGAIN."
-      - if: needs.opencode.result == 'success'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ needs.route.outputs.branch }}
           token: ${{ secrets.AGENT_PR_TOKEN || github.token }}
+      # A task the agent stopped on is on hold (ci/agent-stopped.sh): this run resumed it.
+      - name: Resume
+        if: needs.route.outputs.pr == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ needs.route.outputs.issue }}
+        run: ./ci/agent-stopped.sh resume github "$ISSUE"
       - if: needs.opencode.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
@@ -587,5 +611,13 @@ jobs:
             gh pr edit "$url" --add-label alignment-needed || true
           fi
           gh issue comment "$ISSUE" --body "OpenCode ($ROLE) opened $url"
+      # Stopped on the issue without a pull request: on hold, so it frees its role's dispatch slot.
+      - name: Stopped without a pull request
+        if: always() && needs.route.outputs.pr == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ needs.route.outputs.issue }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: ./ci/agent-stopped.sh check github "$ISSUE" "$RUN"
   # agent-team:end
 

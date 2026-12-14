@@ -14,7 +14,9 @@ printed instruction.
   2. Running: open issues already marked agent:<role>. A slot frees when the
      issue closes, that is when its work is merged. Requests (the request
      label) and the on-demand roles take no slot: they are listed apart, to be
-     closed once their comment is read.
+     closed once their comment is read. Neither does a task the agent stopped
+     on without a pull request: the agent job puts it on `hold`
+     (ci/agent-stopped.sh), and it is listed apart until the agent resumes it.
   3. Check each task against its spec on the main branch (origin's default
      branch after a fetch; the current commit without a remote). It waits while
      the spec is not merged there (issues can be created from a design branch
@@ -150,6 +152,12 @@ def side_run(issue):
     return core.REQUEST in issue.labels or role in core.ON_DEMAND
 
 
+def stopped(issue):
+    """Started, then put on hold because the agent ended without a pull request
+    (ci/agent-stopped.sh): it takes no slot until the agent resumes it."""
+    return core.started(issue) and core.HOLD in issue.labels
+
+
 def finished_parents(issues, trk):
     """Open feature or split issues whose sub-issues are all closed: nothing is left to do on them."""
     out = []
@@ -188,13 +196,13 @@ def plan(issues, trk, per_role, max_total, milestone=None, all_ms=False, specs_n
             # an earlier milestone is not designed yet: never jump ahead of it
             first = min((i.milestone for i in designs), key=core.ms_key)
             label = f"milestone {first}"
-            running = [i for i in issues if i.open and core.started(i) and not side_run(i)]
+            running = [i for i in issues if i.open and core.started(i) and not side_run(i) and not stopped(i)]
             return label, running, [], [], [(i, "design it first: /agent-team:design-studio, then "
                                                  "/agent-team:create-issues (close it if obsolete)")
                                             for i in designs if i.milestone == first]
         scope = [i for i in tasks if i.milestone == first or (follow_up(i) and not i.milestone)]
         label = f"milestone {first}" if first else "issues without a milestone" if scope else "no task issues"
-    running = [i for i in issues if i.open and core.started(i) and not side_run(i)]
+    running = [i for i in issues if i.open and core.started(i) and not side_run(i) and not stopped(i)]
     # slots per role, and per service in a monorepo ("[orders]" tasks): a task
     # without a service may touch any, so it shares the slot with all of them
     busy = {}
@@ -295,7 +303,13 @@ def main():
              f"Limits: {a.per_role} per role, {a.max} in total."]
     lines.append(f"\nRunning ({len(running)}):" if running else "\nRunning: none.")
     lines += [f"  {i.id}  {i.title}" for i in running]
-    side = [i for i in issues if i.open and core.started(i) and side_run(i)]
+    halted = [i for i in issues if i.open and stopped(i)]
+    if halted:
+        lines.append(f"\nStopped by the agent without a pull request, on hold ({len(halted)}): they take no slot. "
+                     "Read the agent's last comment, fix the cause, then send `/agent <what changed>` on the issue; "
+                     "close it if it is no longer needed.")
+        lines += [f"  {i.id}  {i.title}" for i in halted]
+    side = [i for i in issues if i.open and core.started(i) and side_run(i) and not stopped(i)]
     if side:
         lines.append(f"\nRequests and on-demand runs still open, taking no slot ({len(side)}): "
                      "close them once their comment is read.")

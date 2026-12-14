@@ -12,6 +12,7 @@
 # Only Write and Edit are checked, not what a command does to a file: the pull request
 # review (docs/agents/merge-requests.md, "Merge danger") is the check for that.
 command -v jq >/dev/null || { echo "Blocked: jq is not installed, so this hook cannot check the call. Install jq." >&2; exit 2; }   # never fail open
+# shellcheck source=/dev/null  # _note.sh, read at run time
 . "$(dirname "$0")/_note.sh"
 ROLE="${1:-}"
 [ -n "$ROLE" ] || exit 0
@@ -34,6 +35,7 @@ esac
 [ -f "$ROOT/AGENTS.md" ] || exit 0
 
 best=-1; owner=""; tie=0
+# shellcheck disable=SC2053  # $path is a glob on purpose
 while IFS=$'\t' read -r who path; do
   case "$path" in
     */) [[ "$REL" == "$path"* ]] || continue; rank=0 ;;

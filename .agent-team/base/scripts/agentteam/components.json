@@ -74,6 +74,10 @@
    "issues"
   ],
   [
+   "scripts/ci-watch.py",
+   "ci_github or ci_gitlab"
+  ],
+  [
    "docs/general/trackers.md",
    "issues"
   ],

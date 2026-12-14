@@ -10,6 +10,7 @@
 # (and the dev dependency they need, such as typedoc) belong to the project.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# shellcheck source=/dev/null  # scanners.env, read at run time
 source ci/scanners.env
 OUT=${REFERENCE_DIR:-reports/reference}
 mkdir -p "$OUT"

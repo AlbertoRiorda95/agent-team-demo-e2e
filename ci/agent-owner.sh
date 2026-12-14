@@ -34,6 +34,7 @@ github() {
     return
   fi
   if [ "$EVENT" = issues ]; then
+    # shellcheck disable=SC2153  # LABEL is the workflow's variable, label the one set here
     issue=$NUMBER label=$LABEL mode=task
   elif [ "${IS_PR:-}" = true ]; then
     pr=$NUMBER

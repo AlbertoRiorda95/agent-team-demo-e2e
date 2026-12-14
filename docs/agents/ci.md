@@ -22,11 +22,13 @@ misconfigurations (`ci/scan.sh`). The check required on `main` is `ci-ok`.
   yourself: explain it in the MR under `## Static analysis` and let the user
   decide. A `nosemgrep: <rule-id>` comment, with the reason next to it, only
   with the user's approval.
-- Workflow files in GitHub Actions: the token of an agent run cannot push
-  changes under `.github/workflows/`. When the task needs one, do not commit
-  it: put the diff in the MR description under `## Workflow patch (apply by
-  hand)` as a ```` ```diff ```` block, list it in Not done, and say which checks
-  stay red until the user applies it.
+- Workflow files in GitHub Actions: the token of an agent run in GitHub
+  Actions cannot push changes under `.github/workflows/`. When such a run
+  needs one, do not commit it: put the diff in the MR description under
+  `## Workflow patch (apply by hand)` as a ```` ```diff ```` block, list it in
+  Not done, and say which checks stay red until the user applies it. On a
+  computer (a local session, `scripts/ci-watch.py`) this does not apply: the
+  push uses a person's credentials, so commit the change like any other.
 - Workflow files: after editing anything in `.github/workflows/`, run
   `actionlint` (the `Workflow lint` check runs it on every PR). A job-level `if`
   can use only the `github`, `needs`, `vars`, `inputs` and `matrix` contexts:

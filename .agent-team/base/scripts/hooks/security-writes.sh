@@ -3,6 +3,7 @@
 # The security agent writes only its reports, under docs/security/, its project
 # memory and the drafts under .agent-tmp/.
 command -v jq >/dev/null || { echo "Blocked: jq is not installed, so this hook cannot check the call. Install jq." >&2; exit 2; }   # never fail open
+# shellcheck source=/dev/null  # _note.sh, read at run time
 . "$(dirname "$0")/_note.sh"
 INPUT=$(cat)
 FILE=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty')

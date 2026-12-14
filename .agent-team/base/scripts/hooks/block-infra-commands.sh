@@ -6,6 +6,7 @@
 # Options may come before the verb (kubectl -n prod apply, npm --registry x publish).
 
 command -v jq >/dev/null || { echo "Blocked: jq is not installed, so this hook cannot check the call. Install jq." >&2; exit 2; }   # never fail open
+# shellcheck source=/dev/null  # _note.sh, read at run time
 . "$(dirname "$0")/_note.sh"
 INPUT=$(cat)
 CMD=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
@@ -21,6 +22,7 @@ FORBIDDEN="terraform${A}(apply|destroy)$E|kubectl${A}(apply|delete|patch|rollout
 |(gh|glab)${A}release$S+(create|upload|edit)$E|registry\.sh$S+publish\
 |git${A}push$S.*(--tags|--follow-tags|refs/tags|$S(tag$S|v[0-9]))"
 # the credential files ci/registry.sh writes (and the usual ones): agents never read them
+# shellcheck disable=SC2016  # a pattern for grep, not for the shell
 H='(~|\$HOME|\$\{HOME\}|/home/[^/[:space:]]+|/root|/Users/[^/[:space:]]+)'
 SECRETS="$H/(\.npmrc|\.pypirc|\.netrc|\.config/pip/pip\.conf|\.pip/pip\.conf|\.m2/settings\.xml|\.gradle/gradle\.properties|\.conan2|\.cargo/credentials|\.docker/config\.json)\
 |pip3?$S+config$S+(list|get|debug)|-m$S+pip$S+config$S+(list|get|debug)\

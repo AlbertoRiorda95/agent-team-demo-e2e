@@ -10,6 +10,7 @@
 # Every report goes to $REPORTS_DIR, which the CI saves as an artifact.
 # Run sbom-licenses after installing the dependencies: license data come from them.
 set -euo pipefail
+# shellcheck source=/dev/null  # scanners.env, read at run time
 source "$(dirname "$0")/scanners.env"
 export PATH="${SCANNERS_BIN:-$HOME/.local/bin}:$PATH"
 R=$REPORTS_DIR

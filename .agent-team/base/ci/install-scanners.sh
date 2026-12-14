@@ -7,6 +7,7 @@
 #                                     actionlint: GitHub release, checksum verified)
 # Linux amd64. CUSTOMIZE: the asset names for arm64 runners.
 set -euo pipefail
+# shellcheck source=/dev/null  # scanners.env, read at run time
 source "$(dirname "$0")/scanners.env"
 
 BIN=${SCANNERS_BIN:-$HOME/.local/bin}

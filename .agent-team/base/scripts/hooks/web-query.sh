@@ -14,6 +14,7 @@
 # product names): one per line in docs/general/private-terms.txt, or the file
 # named by PRIVATE_TERMS_FILE.
 
+# shellcheck source=/dev/null  # _note.sh, read at run time
 . "$(dirname "$0")/_note.sh"
 block() {
   note "web query: would send $1 outside the project"
