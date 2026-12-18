@@ -25,11 +25,11 @@ sourceSets {
 }
 
 dependencies {
-    implementation("org.flywaydb:flyway-core:13.13.0")
-    implementation("org.flywaydb:flyway-database-postgresql:13.13.0")
+    implementation("org.flywaydb:flyway-core:13.14.0")
+    implementation("org.flywaydb:flyway-database-postgresql:13.14.0")
     implementation("io.nats:jnats:2.27.0")
     // the runtime of the generated code: the version of buf.gen.yaml (protobuf v33.1)
-    implementation("com.google.protobuf:protobuf-java:4.36.2")
+    implementation("com.google.protobuf:protobuf-java:4.37.0")
     // COPY for the samples (CopyManager) needs the driver API at compile time
     implementation("org.postgresql:postgresql:42.7.15")
 
