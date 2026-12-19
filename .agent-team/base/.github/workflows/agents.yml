@@ -79,6 +79,25 @@ jobs:
           SENDER: ${{ github.event.sender.login }}
           ALLOWED_USERS: ${{ vars.AGENT_ALLOWED_USERS }}
         run: ./ci/agent-owner.sh github | tee -a "$GITHUB_OUTPUT"
+      # 👀 on the comment (on the issue, for a label) as soon as an agent takes it,
+      # so whoever wrote it knows it is being worked on before the answer comes
+      - name: Seen
+        if: steps.owner.outputs.role != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          COMMENT: ${{ github.event.comment.id }}
+        run: |
+          case $EVENT in
+            issues) url=issues/$NUMBER/reactions ;;
+            issue_comment) url=issues/comments/$COMMENT/reactions ;;
+            pull_request_review_comment) url=pulls/comments/$COMMENT/reactions ;;
+            *) exit 0 ;;
+          esac
+          gh api "repos/$GH_REPO/$url" -f content=eyes --silent
       - if: steps.owner.outputs.role == ''
         env:
           GH_TOKEN: ${{ github.token }}
