@@ -6,6 +6,7 @@ permission:
     "*": deny
     "docs/software/**": allow
     "README.md": allow
+    "docs/alignment/**": allow   # its follow-up boxes (AGENTS.md, Alignment changes)
   webfetch: ask
   bash:
     "*": ask
